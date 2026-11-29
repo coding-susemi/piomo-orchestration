@@ -29,6 +29,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -41,6 +42,8 @@ import {
   transformText as transformOwnedWorkText,
 } from "./task-owned-work-reclaim-guard/patch.mjs";
 
+import { classifyText as classifyF3PolicyText, transformText as transformF3PolicyText } from "./f3-process-policy-direct-wake/patch.mjs";
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.dirname(HERE);
 
@@ -49,7 +52,7 @@ const AGENT =
   "C:/Users/USER/.omo-stable-500/home/.omo/agent";
 const OVERLAY =
   process.env.OMO_CHECK_OVERLAY_ROOT ||
-  "C:/Users/USER/.omo-stable-500/staging/memory-rollback-5.1.48-r1/package";
+  "C:/Users/USER/.omo-stable-500/staging/memory-rollback-5.1.81-r1/package";
 const GLOBAL_OMO =
   process.env.OMO_CHECK_GLOBAL_OMO ||
   "C:/Users/USER/.bun/install/global/node_modules/omo-ai";
@@ -74,6 +77,7 @@ const BRIEFING = "C:/Users/USER/orca/projects/piomo-briefing";
 const DASHBOARD = "C:/Users/USER/orca/projects/omo-herdr-dashboard";
 const ORACLE = "C:/Users/USER/orca/projects/piomo-oracle-advisor-mod";
 const PRIMARY = "C:/Users/USER/orca/projects/piomo-primary-agents";
+const PRIMARY_V11 = "C:/Users/USER/orca/projects/piomo-primary-agents-wt/harness-review-opt-prometheus-v1-w1";
 const ARSENAL = "C:/Users/USER/orca/projects/piomo-oracle-arsenal-mod";
 
 // Both chunk names are listed: chunk-35M5MVUZ.js is senpi 2026.10.19, chunk-F4ZU4RBE.js is 2026.10.19-2.
@@ -464,6 +468,12 @@ export function checkInstalled(file, expected) {
     if (!matched && path.basename(file) === "omo-task.js") {
       let text = fs.readFileSync(file, "utf8");
       const normalized = [];
+      if (classifyF3PolicyText(text) === "patched") {
+        text = transformF3PolicyText(text, "remove");
+        normalized.push("f3-process-policy-direct-wake");
+        const baseHash = sha256Buffer(Buffer.from(text));
+        matched = expectedList.find((value) => value === baseHash) || null;
+      }
       if (classifyOwnedWorkText(text) === "patched") {
         text = transformOwnedWorkText(text, "remove");
         normalized.push("task-owned-work-reclaim-guard");
@@ -553,7 +563,7 @@ function checkPins(pins, opts) {
 // current.json names the same generation, its recorded per-file hashes match, and the
 // installed entry's bytes (raw, or CRLF normalised to LF) exist in the source remote's history.
 function checkIntegration(row, opts, out) {
-  const { shim, product, current } = row.integration;
+  const { shim, product, current, candidateDist } = row.integration;
   const extensionsDir = path.join(opts.agentDir, "extensions");
   const shimPath = path.join(extensionsDir, shim);
   const integrationRoot = path.join(opts.agentDir, product, "integration");
@@ -626,6 +636,17 @@ function checkIntegration(row, opts, out) {
         : `${hashes.length}/${hashes.length} match`,
       expected: `${hashes.length} recorded hashes`,
     });
+    if (candidateDist) {
+      const candidate = treeHash(candidateDist);
+      const installed = treeHash(genDir);
+      out.installed.push({
+        status: candidate.hash === installed.hash ? "ok" : "drift",
+        label: `${genDir} from local v1.1 build`,
+        actual: installed.hash,
+        expected: candidate.hash,
+      });
+      out.extras.push(`local-build=${candidateDist}`);
+    }
   } else {
     out.unverified.push(`${generation} has no recorded file hashes; only the entry file's presence was checked`);
   }
@@ -699,6 +720,118 @@ function runJsonLine(command, args, prefix, timeout = 60000) {
 export function makeRows() {
   return [
     {
+      name: "f3-process-policy-direct-wake",
+      kind: "candidate",
+      hint: "local-commit",
+      location: "custom-layer/f3-process-policy-direct-wake",
+      repoPath: ORCH,
+      sourcePaths: ["custom-layer/f3-process-policy-direct-wake"],
+      sourceFiles: ["patch.mjs", "probe.mjs", "policy.mjs", "capsule.mjs", "observer-policy.mjs",
+        "installer.mjs", "retirement.mjs", "candidate-gate.mjs", "qualification.json", "README.md"]
+        .map((name) => `${HERE}/f3-process-policy-direct-wake/${name}`),
+      installed: [],
+      unverified: ["G1 candidate only; no installation or real observer acceptance"],
+      manual: ["G2 through G5 require separate authorization; global incomplete is not candidate PASS"],
+    },
+    {
+      "name": "design-workflow",
+      "hint": "local-commit",
+      "location": "C:/Users/USER/orca/projects/기타 작업/.omo/research/design-skill-upgrade-20261106/custom-layer",
+      "discover": [
+        "C:/Users/USER/.omo-stable-500/home/.omo/agent/extensions/design-workflow"
+      ],
+      "worktreeChecks": [
+        {
+          "path": "C:/Users/USER/orca/projects/기타 작업/.omo/research/design-skill-upgrade-20261106/custom-layer/omo-design-workflow.js",
+          "expected": "d2e28b2a1091dab3333cfc18e41090cc9f8b6ee7eb0a8194bfa90c1efa3c77dd"
+        },
+        {
+          "path": "C:/Users/USER/orca/projects/기타 작업/.omo/research/design-skill-upgrade-20261106/custom-layer/WORKFLOW.md",
+          "expected": "024b72ee2cd1cce0ec27604c8d9d0b83a0a2fd9e5b2a3eb65373124f0d227eb9"
+        },
+        {
+          "path": "C:/Users/USER/orca/projects/기타 작업/.omo/research/design-skill-upgrade-20261106/custom-layer/ATTRIBUTION.md",
+          "expected": "a39051150472114d1f95d2b433a450f66ae2f7dc08842df78d337e80a616e2dc"
+        },
+        {
+          "path": "C:/Users/USER/orca/projects/기타 작업/.omo/research/design-skill-upgrade-20261106/custom-layer/package.json",
+          "expected": "609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8"
+        }
+      ],
+      "installed": [
+        {
+          "path": "C:/Users/USER/.omo-stable-500/home/.omo/agent/extensions/design-workflow/index.js",
+          "expected": "d2e28b2a1091dab3333cfc18e41090cc9f8b6ee7eb0a8194bfa90c1efa3c77dd"
+        },
+        {
+          "path": "C:/Users/USER/.omo-stable-500/home/.omo/agent/extensions/design-workflow/WORKFLOW.md",
+          "expected": "024b72ee2cd1cce0ec27604c8d9d0b83a0a2fd9e5b2a3eb65373124f0d227eb9"
+        },
+        {
+          "path": "C:/Users/USER/.omo-stable-500/home/.omo/agent/extensions/design-workflow/ATTRIBUTION.md",
+          "expected": "a39051150472114d1f95d2b433a450f66ae2f7dc08842df78d337e80a616e2dc"
+        },
+        {
+          "path": "C:/Users/USER/.omo-stable-500/home/.omo/agent/extensions/design-workflow/package.json",
+          "expected": "609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8"
+        }
+      ],
+      "unverified": [
+        "Source is an untracked scratch copy with no remote; operational behavior remains unverified",
+        "Current writer/release UNKNOWN; registration candidate only, no live acceptance claimed"
+      ],
+      "manual": [
+        "Preserve final lead intake WORKFLOW 024b72ee; no reinstall or source changes authorized"
+      ]
+    },
+    {
+      "name": "dori-main-session",
+      "hint": "local-commit",
+      "location": "C:/Users/USER/orca/projects/susemi-dori-wt/susemi-discord-voice-w1/voice/src/host/dori-main-session.mjs",
+      "repoPath": "C:/Users/USER/orca/projects/susemi-dori-wt/susemi-discord-voice-w1",
+      "sourcePaths": [
+        "voice/src/host/dori-main-session.mjs"
+      ],
+      "discover": [
+        "C:/Users/USER/orca/projects/susemi-dori-wt/susemi-discord-voice-w1/voice/src/host/dori-main-session.mjs"
+      ],
+      "worktreeChecks": [
+        {
+          "path": "C:/Users/USER/orca/projects/susemi-dori-wt/susemi-discord-voice-w1/voice/src/host/dori-main-session.mjs",
+          "expected": "2e079cdea10167d16580fed974e5146ef7d816463db7b5707c190d7f2caa6dde"
+        }
+      ],
+      "installed": [
+        {
+          "path": "C:/Users/USER/orca/projects/susemi-dori-wt/susemi-discord-voice-w1/voice/src/host/dori-main-session.mjs",
+          "expected": "2e079cdea10167d16580fed974e5146ef7d816463db7b5707c190d7f2caa6dde"
+        }
+      ],
+      "unverified": [
+        "Current custodian UNKNOWN; historical D1 completeD1Pass=false and post exit1 preserved"
+      ],
+      "manual": [
+        "Existing settings.extensions[1] registration only; no reload, voice operation or deployment authorized"
+      ]
+    },
+    {
+      name: "piomo-dots-reviewer",
+      hint: "local-commit",
+      location: "settings.packages: C:/Users/USER/orca/projects/piomo-dots-reviewer (dist/extension.js entry)",
+      discover: ["C:/Users/USER/orca/projects/piomo-dots-reviewer"],
+      installed: [
+        { path: "C:/Users/USER/orca/projects/piomo-dots-reviewer/package.json", expected: "f115645492ffa114baf9882988c6ccdf9124f0abcfa223a4a58b1882cd782be0" },
+        { path: "C:/Users/USER/orca/projects/piomo-dots-reviewer/dist/extension.js", expected: "972e89be5eba20fdb678ecfa443f818cb060e8844905ad60e792cc736f734e6b" },
+      ],
+      unverified: [
+        "Gate B approved the 2026-11-26 live apply; that receipt is deployment authority, not current validation - no new-process load, provider registration or roundtrip probe was run in this review",
+        "`local-commit` is a provisional incomplete machine status from this hint, not proof of a local repository: the row has no repoPath and performs no source check. The target is an installed package location; source and push provenance are unrecorded (no source history was recorded at build or deployment), and managed source/capture must be established before claiming the normal local-commit meaning; settings.packages bytes outside the two pinned files are unchecked",
+      ],
+      manual: [
+        "A new process registers the dots-reviewer provider from package.json pi.extensions and one owner-approved bounded roundtrip passes; this row claims neither",
+      ],
+    },
+    {
       name: "task-owned-work-reclaim-guard",
       kind: "candidate",
       hint: "local-commit",
@@ -748,13 +881,13 @@ export function makeRows() {
         "build/test-captured/memory-fixture.mjs",
       ],
       capturedExpected: {
-        "omo.js": "44849d96bad24b916a0f65632f3427420838a699ba0a66b1d049a47b40f62b55",
-        "build/src/gate.mjs": "cf5bd2bdd951a3b3105447920b7e7a4283737e09a3b85ba4f89378441f1fd35e",
+        "omo.js": "37022d7f3363e8661e498176d43e6aef71994746f8aaac850482d3b0b69b1ea5",
+        "build/src/gate.mjs": "b9c2f4f3e2d63d0329f10df71d0834652f01367949635915df34f7b834218d54",
       },
       installed: [
-        { path: `${OVERLAY}/plugin/extensions/omo.js`, expected: "44849d96bad24b916a0f65632f3427420838a699ba0a66b1d049a47b40f62b55" },
-        { path: `${OVERLAY}/plugin/extensions/omo-memory-doctor.js`, expected: "cf94286273bd0585b16cf62d134216297bd67340375f3c1f88add9949a0f1e45" },
-        { path: `${OVERLAY}/plugin/extensions/omo-memory-memfs.js`, expected: "1ea49d9760562821858566aa6efe710882836612659796580b92c6a7b12ff84f" },
+        { path: `${OVERLAY}/plugin/extensions/omo.js`, expected: "37022d7f3363e8661e498176d43e6aef71994746f8aaac850482d3b0b69b1ea5" },
+        { path: `${OVERLAY}/plugin/extensions/omo-memory-doctor.js`, expected: "aba965e9f8c8a9b5b3ffdff9b63d2ecb4b749c155c4f1fddd2df692b7884f17c" },
+        { path: `${OVERLAY}/plugin/extensions/omo-memory-memfs.js`, expected: "7be447bbd8c1b541438964f4c4c6cd78eaee69e75c4bed37b2d132f1885fa28e" },
       ],
     },
     {
@@ -765,17 +898,19 @@ export function makeRows() {
       discover: [`${AGENT}/packages/piomo-agent-coordination-mod`],
       sourcePaths: ["dist", "scripts", "src", "test"],
       worktreeChecks: [
-        { path: `${COORD}/dist/extension.js`, expected: "afa5d448cbc5e15a8903cb06aee82c49ab3fab8440f8a63b8b5fa7b1df8d0707" },
+        { path: `${COORD}/dist/extension.js`, expected: "0c5c86c8665794f7c7eb022fad51dabebdbbab17a25e660c61e91dd82a8d9054" },
       ],
       sourceText: [
         { path: "scripts/build-adapter.mjs", contains: "d41bc807b6f91768db84b7f8f76092107aebf9934888cc749174d88a1c00ac6b" },
+        { path: "scripts/build-adapter.mjs", contains: "20b052ca970054d4357c5923b087dcb8a0440cdf898945087201145958d0424a" },
       ],
       installed: [
-        { path: `${AGENT}/packages/piomo-agent-coordination-mod/dist/extension.js`, expected: "afa5d448cbc5e15a8903cb06aee82c49ab3fab8440f8a63b8b5fa7b1df8d0707" },
-        { path: `${OVERLAY}/plugin/extensions/omo-task.js`, expected: "7924637b4fad2237ee4c3e736eace83de64674693c16ccc79460ed9b04c7d7b8" },
-        { path: `${GLOBAL_OMO}/plugin/extensions/omo-task.js`, expected: "7924637b4fad2237ee4c3e736eace83de64674693c16ccc79460ed9b04c7d7b8" },
+        { path: `${AGENT}/packages/piomo-agent-coordination-mod/dist/extension.js`, expected: "0c5c86c8665794f7c7eb022fad51dabebdbbab17a25e660c61e91dd82a8d9054" },
+        { path: `${OVERLAY}/plugin/extensions/omo-task.js`, expected: "6d66684e90dfa303bacc098997b42ac6301154bf5060d590e901a39b8e4054e4" },
+        { path: `${LANE}/staging/memory-rollback-5.1.81-prc-r2/package/plugin/extensions/omo-task.js`, expected: "2c763f309874ee77d740499372d0fed77181d15aaef87c8f08924db6cde8a470" },
+        { path: `${GLOBAL_OMO}/plugin/extensions/omo-task.js`, expected: "2c763f309874ee77d740499372d0fed77181d15aaef87c8f08924db6cde8a470" },
       ],
-      extras: ["adapter=generated(7924637b, omo 5.1.48)"],
+      extras: ["carrier=2c763f30 (prc-r2 + v1 deny-precedence + QA 3-condition seal; prior 1a9cc2a9); r1 overlay 6d66684e remains a retained historical check; stock bytes and pins under qa/fixtures"],
     },
     {
       name: "omo-memento",
@@ -788,7 +923,7 @@ export function makeRows() {
       ],
       installed: [
         { path: `${AGENT}/memento/integration/generation-000003/src/extension.mjs`, expected: "d3dfb320ab9a06f6b4c394d0e2693ebf730741392bbf9440c8bba84dcb5869fa" },
-        { path: `${AGENT}/extensions/omo-memento.js`, expected: "d8721adc209d2b2d82e7805bc16e7f3cb7050d21dbf77475bd24f47712ddb5ae" },
+        { path: `${AGENT}/extensions/omo-memento.js`, expected: "cfe9562b8b32fb026de65e125123e574ddae871e87ac0d3524c18da62528ae41" },
       ],
       extras: ["generation=generation-000003 (pointer in agent/memento/current.json)"],
     },
@@ -845,11 +980,14 @@ export function makeRows() {
       repoPath: ORCH,
       discover: [`${AGENT}/task-no-fallback-pkg`],
       sourceBlobs: [
-        { path: "custom-layer/task-no-fallback-pkg/omo-task-no-fallback.js", expected: "38c425f04338441641980f6e8d3fa1993728072a2cf8cc1b6700f91e935de505" },
+        { path: "custom-layer/task-no-fallback-pkg/omo-task-no-fallback.js", expected: "d3b4312d870bb95d53305247156a8ea8bb7e3a00bd8f67bbe436cda4ded2b7ef" },
         { path: "custom-layer/task-no-fallback-pkg/package.json", expected: "1a14d2903c4174e5ca54becded10e7d99d74e97163e2c84e25d53cf191f39119" },
       ],
+      worktreeChecks: [
+        { path: `${HERE}/task-no-fallback-pkg/omo-task-no-fallback.js`, expected: "d3b4312d870bb95d53305247156a8ea8bb7e3a00bd8f67bbe436cda4ded2b7ef" },
+      ],
       installed: [
-        { path: `${AGENT}/task-no-fallback-pkg/omo-task-no-fallback.js`, expected: "38c425f04338441641980f6e8d3fa1993728072a2cf8cc1b6700f91e935de505" },
+        { path: `${AGENT}/task-no-fallback-pkg/omo-task-no-fallback.js`, expected: "d3b4312d870bb95d53305247156a8ea8bb7e3a00bd8f67bbe436cda4ded2b7ef" },
         { path: `${AGENT}/task-no-fallback-pkg/package.json`, expected: "1a14d2903c4174e5ca54becded10e7d99d74e97163e2c84e25d53cf191f39119" },
       ],
     },
@@ -887,10 +1025,28 @@ export function makeRows() {
         { path: "package.json", contains: "bun build src/extension.ts --outfile dist/early-compaction.js" },
       ],
       installed: [
-        { path: `${AGENT}/extensions/early-compaction.js`, expected: "15bad488819c9c45ec5501588455635b0c888a57c11940e7d4224d265ee77fe1" },
+        { path: `${AGENT}/extensions/early-compaction.js`, expected: "047b8bd17c0add66ad8c6eff9c97c5b05e1828f308d988a640ec392667e5c81a" },
       ],
       extras: ["build=bun-run-build(dist gitignored)"],
       qualified: `${AGENT}/early-compaction/qualified.json`,
+    },
+    {
+      name: "permission-readiness",
+      hint: "local-commit",
+      location: "custom-layer/permission-readiness",
+      repoPath: ORCH,
+      sourcePaths: ["custom-layer/permission-readiness"],
+      sourceFiles: [
+        `${HERE}/permission-readiness/patch.mjs`,
+        `${HERE}/permission-readiness/readiness.test.mjs`,
+        `${HERE}/permission-readiness/README.md`,
+      ],
+      installed: [
+        { path: `${SENPI}/dist/core/extensions/builtin/permission-system/index.js`, expected: "de94157630fefa2a58066bda3089fbfd48c5d5f7551db8a6487e574692c111f7" },
+        { path: `${SENPI}/dist/bundle/chunks/chunk-TKWH62JR.js`, expected: "53ca19bc42b02e14f2739135d6b97e186a4820c8849a83d9fa0f8a5f997ef42a" },
+        { path: `${SENPI}/dist/bundle/chunks/session-worker.js`, expected: "62bfa5756c8b8e0bad0851b2dba2490309ac91fefaf61b112e6fa96ec49205a8" },
+      ],
+      manual: ["Run the asynchronous permission readiness probe on the unmodified official SDK before deciding to reapply or retire; existing processes need verified reload/restart."],
     },
     {
       name: "senpi-freeze-fix",
@@ -934,6 +1090,63 @@ export function makeRows() {
         files: OPENCODE_SESSION_FILES,
       },
       installed: [],
+    },
+    {
+      name: "hydrogen-summary-tools",
+      kind: "candidate",
+      hint: "local-commit",
+      location: "custom-layer/hydrogen-summary-tools",
+      repoPath: ORCH,
+      sourcePaths: ["custom-layer/hydrogen-summary-tools"],
+      sourceFiles: [
+        `${HERE}/hydrogen-summary-tools/patch.mjs`,
+        `${HERE}/hydrogen-summary-tools/probe.mjs`,
+        `${HERE}/hydrogen-summary-tools/pins.json`,
+        `${HERE}/hydrogen-summary-tools/patch.test.mjs`,
+        `${HERE}/hydrogen-summary-tools/README.ko.md`,
+      ],
+      senpiPatch: {
+        dir: "hydrogen-summary-tools",
+        backupSuffix: ".bak-hydrogen-summary-tools",
+        files: [
+          "dist/core/extensions/builtin/compaction/speculative-summary.js",
+          "dist/bundle/chunks/chunk-TKWH62JR.js",
+          "dist/bundle/chunks/session-worker.js",
+        ],
+      },
+      installed: [],
+      manual: ["Disk state is not live load; verify the existing writer's formal auto/compact path at a safe code reload boundary without terminating game/host."],
+    },
+    {
+      name: "luna-native-fallback-20261116",
+      hint: "tracked",
+      location: "custom-layer/luna-native-fallback-20261116",
+      repoPath: ORCH,
+      sourcePaths: ["patch.mjs", "probe.test.mjs", "original.js", "README.md"]
+        .map((name) => `custom-layer/luna-native-fallback-20261116/${name}`),
+      sourceFiles: ["patch.mjs", "probe.test.mjs", "original.js", "README.md"]
+        .map((name) => `${HERE}/luna-native-fallback-20261116/${name}`),
+      installed: [
+        { path: `${AGENT}/task-no-fallback-pkg/omo-task-no-fallback.js`, expected: "d3b4312d870bb95d53305247156a8ea8bb7e3a00bd8f67bbe436cda4ded2b7ef" },
+      ],
+      manual: ["On updates, run the designation-preservation and other-model-blocking probe against the unmodified guard before reapply or retirement. Existing verified runtime evidence is separate from this source ledger."],
+    },
+    {
+      name: "antigravity-hydrogen-tool-catalog",
+      hint: "tracked",
+      location: "custom-layer/antigravity-hydrogen-tool-catalog",
+      repoPath: ORCH,
+      sourcePaths: ["custom-layer/antigravity-hydrogen-tool-catalog"],
+      sourceFiles: [
+        `${HERE}/antigravity-hydrogen-tool-catalog/patch.mjs`,
+        `${HERE}/antigravity-hydrogen-tool-catalog/candidate.preload.mjs`,
+        `${HERE}/antigravity-hydrogen-tool-catalog/probe.test.mjs`,
+        `${HERE}/antigravity-hydrogen-tool-catalog/README.ko.md`,
+      ],
+      installed: [
+        { path: path.join(process.env.OMO_CHECK_OPENCODEX_ROOT || path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "npm", "node_modules", "@bitkyc08", "opencodex"), "src", "adapters", "google.ts"), expected: "ff42b72b913f6259a562ce502ea4b070b298255ad9dbcaefb23f7be5067aa6e9" },
+      ],
+      manual: ["Run patch.mjs --ocx-root <root> --check; on official updates run the native Hydrogen tool proof before rederive/retire. Actual quick read tool verified 2026-11-16; source is maintained in this repository."],
     },
     // Rows below are not package patches. They are the other active custom items an update
     // must keep: generation-installed products, a third-party copy, owner configuration,
@@ -982,13 +1195,14 @@ export function makeRows() {
       name: "omo-primary-agents",
       kind: "integration",
       hint: "tracked",
-      location: "piomo-primary-agents (generation install, live as generation-000001 since 2026-10-29, commit 5f9bfcf)",
+      location: "piomo-primary-agents (stable-500 generation install; harness v1.1 worktree)",
       repoPath: PRIMARY,
       sourcePaths: ["."],
       integration: {
         shim: "omo-primary-agents.js",
         product: "primary-agents",
         current: "primary-agents/integration/current.json",
+        candidateDist: `${PRIMARY_V11}/dist`,
       },
       discover: [`${AGENT}/extensions/omo-primary-agents.js`],
       manual: ["a new process shows the four-agent label, Tab cycles them and /agent atlas switches"],
@@ -1050,22 +1264,36 @@ export function makeRows() {
       hint: "tracked",
       location: "custom-layer/stable-500-launcher",
       repoPath: ORCH,
-      captured: ["omo.cmd", "omo-memory-selector-entry-r24.mjs", "manifest.json", "README.md"],
+      // capturedExpected is the historical R27 capture set, unchanged. installed[] now
+      // carries the observed memory-rollback-5.1.81-prc-r2 baseline for the active
+      // omo.cmd plus the measured r2 entry/gate/manifest; the r27 entry and r1
+      // gate/manifest rows remain retained historical checks that still match.
+      // Refreshing the captures is a separate authorized write.
+      captured: ["omo.cmd", "omo-memory-selector-entry-r27.mjs", "manifest.json", "README.md"],
       capturedExpected: {
-        "omo.cmd": "0ee28b70c27696affb8656a9b1f4bee7e799b1f9b4b9e934a498b70ca63fd8ea",
-        "omo-memory-selector-entry-r24.mjs": "9632e8cb043b740fbaaffa89a873f09b5864c0c3af97b59c7e198e4c9e681f74",
-        "manifest.json": "f84bdb69ea293b89c5d76bcece05db0e267532208619b05f67fb2d8a29c5e002",
+        "omo.cmd": "a39a6cf78f703d82b7e128b10de97ffd621d8eb9c512b5d42294208fe3104cdd",
+        "omo-memory-selector-entry-r27.mjs": "d5ca3a0c3640a15a99c4552aeeb6377e931580d639f4d0c6816539312d23f380",
+        "manifest.json": "09ff35c12734f4db7540a595b84eacc63cefe7ad27436f151de312450a082d14",
       },
       installed: [
-        { path: `${LANE}/omo.cmd`, expected: "0ee28b70c27696affb8656a9b1f4bee7e799b1f9b4b9e934a498b70ca63fd8ea" },
-        { path: `${LANE}/staging/omo-memory-selector-entry-r24.mjs`, expected: "9632e8cb043b740fbaaffa89a873f09b5864c0c3af97b59c7e198e4c9e681f74" },
-        { path: `${LANE}/staging/memory-rollback-5.1.48-r1/gate.mjs`, expected: "cf5bd2bdd951a3b3105447920b7e7a4283737e09a3b85ba4f89378441f1fd35e" },
-        { path: `${LANE}/staging/memory-rollback-5.1.48-r1/manifest.json`, expected: "f84bdb69ea293b89c5d76bcece05db0e267532208619b05f67fb2d8a29c5e002" },
+        { path: `${LANE}/omo.cmd`, expected: "9be43986e38a690ef235f5b5da6ac85f054bffaeda0999ddd2ea1c84e684b8f2" },
+        { path: `${LANE}/staging/omo-memory-selector-entry-r27.mjs`, expected: "d5ca3a0c3640a15a99c4552aeeb6377e931580d639f4d0c6816539312d23f380" },
+        { path: `${LANE}/staging/memory-rollback-5.1.81-r1/gate.mjs`, expected: "b9c2f4f3e2d63d0329f10df71d0834652f01367949635915df34f7b834218d54" },
+        { path: `${LANE}/staging/memory-rollback-5.1.81-r1/manifest.json`, expected: "09ff35c12734f4db7540a595b84eacc63cefe7ad27436f151de312450a082d14" },
+        { path: `${LANE}/staging/memory-rollback-5.1.81-prc-r2/entry-prc-r1.mjs`, expected: "f1f2d0be043e034d2651e126cc03795bf0b7381cfdb639e50d878da7597899b6" },
+        { path: `${LANE}/staging/memory-rollback-5.1.81-prc-r2/gate.mjs`, expected: "b9c2f4f3e2d63d0329f10df71d0834652f01367949635915df34f7b834218d54" },
+        { path: `${LANE}/staging/memory-rollback-5.1.81-prc-r2/manifest.json`, expected: "490a0fd7904343ce5e95f25fadec5b57f0dd8d3872c309857de19a5218f457d9" },
+        { path: `${AGENT}/plan-review-convergence/plan-bundle.mjs`, expected: "4baac93082868e7999b4645a7263bed37e0b52ff46de4146a74c1c3081af92fe" },
+        { path: `${AGENT}/plan-review-convergence/extension.mjs`, expected: "fb38521db64d503486815838d8be9da44b4b10c83153d8dcfc12b2b437d616a5" },
+        { path: `${AGENT}/plan-review-convergence/handoff.mjs`, expected: "097886ce1462bd7821dfee6103caae4609d7025e3474f1b90d3ac52036b2dbad" },
+        { path: `${AGENT}/plan-review-convergence/round-prompt.mjs`, expected: "3c49c470d2869ff3023709fb44ef6789c440626fa5694890060af2f1753c6ce2" },
+        { path: `${AGENT}/plan-review-convergence/workflow-contract.md`, expected: "b4199774c62108e1bb8aee4c255f91fbdcc76f94039c7016978ca2f41859d6e6" },
+        { path: `${AGENT}/plan-review-convergence/test/gate-round-inject.test.mjs`, expected: "1cfe095240833d41e75c85b45226270f6af08c63d052930caabf9e4b42c6f2d1" },
       ],
       pins: [
         { label: "omo.cmd", file: `${LANE}/omo.cmd`, omo: /^set "OMO_STABLE_PINNED_OMO=([^"]+)"/m, senpi: /^set "OMO_STABLE_PINNED_SENPI=([^"]+)"/m },
-        { label: "reentry", file: `${LANE}/staging/omo-memory-selector-entry-r24.mjs`, omo: /^const PINNED_OMO = "([^"]+)"/m, senpi: /^const PINNED_SENPI = "([^"]+)"/m },
-        { label: "manifest", file: `${LANE}/staging/memory-rollback-5.1.48-r1/manifest.json`, json: true },
+        { label: "reentry", file: `${LANE}/staging/memory-rollback-5.1.81-prc-r2/entry-prc-r1.mjs`, omo: /^const PINNED_OMO = "([^"]+)"/m, senpi: /^const PINNED_SENPI = "([^"]+)"/m },
+        { label: "manifest", file: `${LANE}/staging/memory-rollback-5.1.81-prc-r2/manifest.json`, json: true },
       ],
       manual: ["after an approved update, launch probes through omo.cmd and the reentry select the intended home and plugin"],
     },

@@ -374,8 +374,11 @@ test("owned-work candidate registration is truthful and leaves existing targets 
   assert.ok(candidate.manual.length > 0);
   const coordination = rows.find((row) => row.name === "coordination-adapters");
   const targets = coordination.installed.filter((item) => item.path.endsWith("omo-task.js"));
-  assert.equal(targets.length, 2);
-  for (const target of targets) assert.equal(target.expected, "c2269e2887348e6b40cfdf6be5fd14d594f09342a5fa827e839c647ab475e69c");
+  assert.equal(targets.length, 3);
+  // Historical r1 overlay keeps 6d66684e; active prc-r2 overlay and global package match 2c763f30.
+  assert.equal(targets[0].expected, "6d66684e90dfa303bacc098997b42ac6301154bf5060d590e901a39b8e4054e4");
+  assert.equal(targets[1].expected, "2c763f309874ee77d740499372d0fed77181d15aaef87c8f08924db6cde8a470");
+  assert.equal(targets[2].expected, "2c763f309874ee77d740499372d0fed77181d15aaef87c8f08924db6cde8a470");
 });
 
 function oracleRowFor(agent) {
