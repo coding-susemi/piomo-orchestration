@@ -87,7 +87,7 @@ export function stripRecordFallback(text) {
       const r = model.reasoning ?? model.reasoning_effort ?? model.variant;
       return model.provider === "chatgpt-subscription" && (
         (model.model_id === "gpt-6-luna" && r === "low") ||
-        (model.model_id === "gpt-6.2-sol" && r === "medium")
+        (model.model_id === "gpt-6.2-sol" && (r === "medium" || r === "high"))
       );
     });
     rememberFallbackEfforts(record.task_id, designated);
@@ -122,6 +122,7 @@ export function installSettingsGuard(SettingsManager) {
     const allowed = new Set([
       "chatgpt-subscription/gpt-6-luna:low",
       "chatgpt-subscription/gpt-6.2-sol:medium",
+      "chatgpt-subscription/gpt-6.2-sol:high",
     ]);
     const chains = Object.fromEntries(Object.entries(settings.chains).map(([key, models]) =>
       [key, models.filter(model => allowed.has(model))]));

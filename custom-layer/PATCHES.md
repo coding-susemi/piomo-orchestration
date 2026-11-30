@@ -153,7 +153,7 @@ checker now expects; older hashes in the rows above are historical receipts.
 | senpi-freeze-fix | applied to the install and runtime `7e6f2769…`: command-paths 2fd4233c, machine-ops filesystem 50a107cb, `chunk-TKWH62JR.js` 53ca19bc, `session-worker.js` 62bfa575; all four report patched |
 | hydrogen-summary-tools | same three files as patched; the two bundle files declare the freeze-fix-layered baselines 35a01139 / ada7ffb6 because freeze-fix patches the same copies; probe bounded at 15 s |
 | antigravity-hydrogen-tool-catalog | OpenCodex 2.100.6 baseline 056869c9, applied `google.ts` ff42b72b; behavioral probe 2/2 pass |
-| task-no-fallback-pkg | Luna-only guard HEAD blob 0d44f7d6; worktree & installed `omo-task-no-fallback.js` updated to `d3b4312d` (`stripRecordFallback` reasoning-effort fix, 2026-11-29) |
+| task-no-fallback-pkg | Luna-only guard updated to `5ae29497` (`gpt-6.2-sol:high` & `medium` backup allowlist + `stripRecordFallback` reasoning-effort fix, 2026-11-30) |
 | stable-500-launcher | `omo.cmd` 9be43986, canonical entry `entry-prc-r1.mjs` f1f2d0be at `staging/memory-rollback-5.1.81-prc-r2/`, gate b9c2f4f3, manifest 490a0fd7 (harness v1.1; binds ulw-plan skill files; checker binds PRC modules; R27 capture stays historical) |
 
 Evidence for every row: `.omo/evidence/post-upgrade-recovery-20261123/`
