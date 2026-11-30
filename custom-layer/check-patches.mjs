@@ -980,7 +980,7 @@ export function makeRows() {
       repoPath: ORCH,
       discover: [`${AGENT}/task-no-fallback-pkg`],
       sourceBlobs: [
-        { path: "custom-layer/task-no-fallback-pkg/omo-task-no-fallback.js", expected: "d3b4312d870bb95d53305247156a8ea8bb7e3a00bd8f67bbe436cda4ded2b7ef" },
+        { path: "custom-layer/task-no-fallback-pkg/omo-task-no-fallback.js", expected: "5ae294974d4862a4430092450ee7a3b360365de34ef548d22b011ead4d9879ff" },
         { path: "custom-layer/task-no-fallback-pkg/package.json", expected: "1a14d2903c4174e5ca54becded10e7d99d74e97163e2c84e25d53cf191f39119" },
       ],
       worktreeChecks: [
