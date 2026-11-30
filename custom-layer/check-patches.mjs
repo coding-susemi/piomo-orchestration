@@ -984,10 +984,10 @@ export function makeRows() {
         { path: "custom-layer/task-no-fallback-pkg/package.json", expected: "1a14d2903c4174e5ca54becded10e7d99d74e97163e2c84e25d53cf191f39119" },
       ],
       worktreeChecks: [
-        { path: `${HERE}/task-no-fallback-pkg/omo-task-no-fallback.js`, expected: "5ae294974d4862a4430092450ee7a3b360365de34ef548d22b011ead4d9879ff" },
+        { path: `${HERE}/task-no-fallback-pkg/omo-task-no-fallback.js`, expected: "7fbe60b402ce2b55535e615d196b4e685810ea01eee6b8e05bc0977283883bca" },
       ],
       installed: [
-        { path: `${AGENT}/task-no-fallback-pkg/omo-task-no-fallback.js`, expected: "5ae294974d4862a4430092450ee7a3b360365de34ef548d22b011ead4d9879ff" },
+        { path: `${AGENT}/task-no-fallback-pkg/omo-task-no-fallback.js`, expected: "7fbe60b402ce2b55535e615d196b4e685810ea01eee6b8e05bc0977283883bca" },
         { path: `${AGENT}/task-no-fallback-pkg/package.json`, expected: "1a14d2903c4174e5ca54becded10e7d99d74e97163e2c84e25d53cf191f39119" },
       ],
     },
@@ -1127,7 +1127,7 @@ export function makeRows() {
       sourceFiles: ["patch.mjs", "probe.test.mjs", "original.js", "README.md"]
         .map((name) => `${HERE}/luna-native-fallback-20261116/${name}`),
       installed: [
-        { path: `${AGENT}/task-no-fallback-pkg/omo-task-no-fallback.js`, expected: "5ae294974d4862a4430092450ee7a3b360365de34ef548d22b011ead4d9879ff" },
+        { path: `${AGENT}/task-no-fallback-pkg/omo-task-no-fallback.js`, expected: "7fbe60b402ce2b55535e615d196b4e685810ea01eee6b8e05bc0977283883bca" },
       ],
       manual: ["On updates, run the designation-preservation and other-model-blocking probe against the unmodified guard before reapply or retirement. Existing verified runtime evidence is separate from this source ledger."],
     },
