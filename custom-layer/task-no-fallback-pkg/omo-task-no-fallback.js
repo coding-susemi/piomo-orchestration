@@ -20,6 +20,7 @@ const fallbackEffortsByTask = new Map();
 const DESIGNATED_EFFORT = new Map([
   ["chatgpt-subscription/gpt-6-luna", "low"],
   ["chatgpt-subscription/gpt-6.2-sol", "medium"],
+  ["opencode-go/deepseek-v4.1-flash", "max"],
 ]);
 
 function rememberFallbackEfforts(taskId, models) {
@@ -85,6 +86,7 @@ export function stripRecordFallback(text) {
     // Preserve only the owner's designated Luna low and GPT-6.2-Sol medium backups.
     const designated = record.fallback_models.filter(model => {
       const r = model.reasoning ?? model.reasoning_effort ?? model.variant;
+      if (model.provider === "opencode-go") return model.model_id === "deepseek-v4.1-flash" && r === "max";
       return model.provider === "chatgpt-subscription" && (
         (model.model_id === "gpt-6-luna" && r === "low") ||
         (model.model_id === "gpt-6.2-sol" && (r === "medium" || r === "high"))
@@ -123,6 +125,7 @@ export function installSettingsGuard(SettingsManager) {
       "chatgpt-subscription/gpt-6-luna:low",
       "chatgpt-subscription/gpt-6.2-sol:medium",
       "chatgpt-subscription/gpt-6.2-sol:high",
+      "opencode-go/deepseek-v4.1-flash:max",
     ]);
     const chains = Object.fromEntries(Object.entries(settings.chains).map(([key, models]) =>
       [key, models.filter(model => allowed.has(model))]));
