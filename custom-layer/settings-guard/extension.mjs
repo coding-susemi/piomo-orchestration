@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_AGENT_DIR = path.dirname(HERE);
-export const PROTECTED = Object.freeze(['extensions', 'defaultProvider', 'defaultModel', 'compaction.model']);
+export const PROTECTED = Object.freeze(['extensions', 'packages', 'defaultProvider', 'defaultModel', 'compaction.model', 'retry']);
 const RECHECK_MS = 1500;
 const DEBOUNCE_MS = 500;
 
