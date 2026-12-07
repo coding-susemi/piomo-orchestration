@@ -1,7 +1,8 @@
+// allow: SIZE_OK - one plan-review gate: host admission, budget, convergence and the forced round prompt must share one state view.
 import { appendFileSync, readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
-import { initialize, logicalKey, readState, reserve, resolveBudget } from "./state.mjs";
+import { basename, join, relative, resolve } from "node:path";
+import { effectiveBudget, initialize, logicalKey, readState, reserve, resolveBudget, reviewUsage } from "./state.mjs";
 import {
   bindOwnerAnswer,
   ensureResumeQuestion,
@@ -15,14 +16,17 @@ import {
   handoffNotice,
   loadConvergenceLedger,
   persistedReceipt,
+  resolveConsultationReservation,
   resolveHandoff,
   resolveReviewRound,
-  sha256File,
+  snapshotPathConflict,
 } from "./handoff.mjs";
+import { buildRoundPrompt } from "./round-prompt.mjs";
+import { PlanBundleError, readPlanBundle } from "./plan-bundle.mjs";
 import { nextRoundProgress } from "./convergence.mjs";
 import { renderReviewNotice } from "./display.mjs";
 import { leadSubmissionPath } from "./lead-submission.mjs";
-import { REVIEW_ROLES } from "./receipt.mjs";
+import { isConsultationRole, REVIEW_ROLES } from "./receipt.mjs";
 
 const EXECUTOR_PROMPT = /(?:ulw-execute|execute\s+plan|start\s+work)/iu;
 
@@ -33,10 +37,22 @@ function agentDir() {
     ?? "";
 }
 
-function parentSessionId(event) {
+function normalizePath(value) {
+  return String(value).replaceAll("\\", "/").toLowerCase();
+}
+
+function resolveStateRoot() {
+  const explicit = process.env.PRC_STATE_ROOT;
+  if (typeof explicit === "string" && explicit.trim().length > 0) return explicit.trim();
+  const dir = agentDir();
+  return dir ? resolve(dir, "plan-review-convergence", "state") : "";
+}
+
+function parentSessionId(event, explicitSessionId = null) {
   const fromEvent = event && typeof event === "object" ? event.sessionId ?? event.session_id : null;
   return process.env.PI_SESSION_ID
     ?? (typeof fromEvent === "string" && fromEvent.length > 0 ? fromEvent : null)
+    ?? (typeof explicitSessionId === "string" && explicitSessionId.length > 0 ? explicitSessionId : null)
     ?? process.env.PRC_SESSION_ID
     ?? null;
 }
@@ -51,17 +67,18 @@ function ownerTranscript() {
 
 function planPathFromPrompt(prompt) {
   if (typeof prompt !== "string") return null;
-  const matches = [...prompt.matchAll(/(?:[A-Za-z]:[\\/])?[^\s"'`]*\.omo[\\/]plans[\\/][^\s"'`]+\.md/gu)]
-    .map((match) => match[0]);
-  const unique = [...new Set(matches)];
-  return unique.length === 1 ? unique[0] : null;
+  const matches = [
+    ...prompt.matchAll(/(?:[A-Za-z]:[\\/][^:\r\n"'`()\[\]]*?|[^\s"'`()\[\]=]*?)\.omo[\\/]plans[\\/][^\s"'`()\[\]/\\]+\.md/gu),
+  ].map((match) => match[0]);
+  const unique = [...new Set(matches.map((match) => normalizePath(match)))];
+  return unique.length === 1 ? matches[0] : null;
 }
 
 /**
  * The budget may only be lowered by the owner's own request text.  A draft, a
  * parent-session field or a process environment value is not an owner request;
  * when the same body names two different limits the gate refuses instead of
- * guessing.  No token means the documented default of five.
+ * guessing.  No token means unlimited.
  */
 export function parseOwnerLimit(text) {
   if (typeof text !== "string") return { explicit: undefined, source: "default", values: [] };
@@ -93,32 +110,56 @@ function findSessionFile(agentDir, sessionId) {
   if (!agentDir || !sessionId) return null;
   const root = resolve(agentDir, "sessions");
   let found = null;
-  const walk = (dir, depth) => {
-    if (found || depth > 5) return;
+  // Host session shards may be nested under several directories; an arbitrary
+  // depth cap loses the real owner transcript, so walk iteratively.
+  const stack = [root];
+  while (stack.length > 0 && !found) {
+    const dir = stack.pop();
     let entries;
-    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
     for (const entry of entries) {
       const path = resolve(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(path, depth + 1);
-        continue;
-      }
+      if (entry.isDirectory()) { stack.push(path); continue; }
       if (!entry.name.endsWith(".jsonl")) continue;
-      if (entry.name.includes(sessionId)) { found = path; return; }
+      if (entry.name.includes(sessionId)) { found = path; break; }
       try {
         const first = readFileSync(path, "utf8").split(/\r?\n/u, 1)[0];
         const parsed = JSON.parse(first);
-        if (parsed?.type === "session" && parsed?.id === sessionId) { found = path; return; }
+        if (parsed?.type === "session" && parsed?.id === sessionId) { found = path; break; }
       } catch {
         // A session being written is not the owner request yet.
       }
     }
-  };
-  walk(root, 0);
+  }
   return found;
 }
 
-function ownerRequestEvidence({ agentDir, sessionId, planPath, sessionFile = null }) {
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+function textMatchesPlan(text, planPath, workspaceRoot = null) {
+  if (typeof text !== "string" || text.length === 0) return false;
+  if (text.includes("/skill:ulw-plan review")) return true;
+  const normalizedText = normalizePath(text);
+  const normalizedPlan = normalizePath(planPath);
+  if (new RegExp(`${escapeRegExp(normalizedPlan)}(?=$|[^/\\\\a-z0-9_.-])`, "u").test(normalizedText)) {
+    return true;
+  }
+  if (workspaceRoot) {
+    const rel = normalizePath(relative(workspaceRoot, planPath));
+    if (rel && !rel.startsWith("..") && !/^[a-z]:/u.test(rel)) {
+      const pattern = new RegExp(
+        `(?:^|[\\s"'\`(\\[])(?:\\./)?${escapeRegExp(rel)}(?=$|[^/\\\\a-z0-9_.-])`,
+        "u",
+      );
+      if (pattern.test(normalizedText)) return true;
+    }
+  }
+  return false;
+}
+
+function ownerRequestEvidence({ agentDir, sessionId, planPath, workspaceRoot = null, sessionFile = null }) {
   const file = sessionFile ?? findSessionFile(agentDir, sessionId);
   if (!file) return null;
   let lines;
@@ -135,7 +176,7 @@ function ownerRequestEvidence({ agentDir, sessionId, planPath, sessionFile = nul
       : Array.isArray(content)
         ? content.flatMap((part) => (part?.type === "text" ? [part.text] : [])).join("\n")
         : "";
-    if (!text.includes("/skill:ulw-plan review") && !text.includes(planPath)) continue;
+    if (!textMatchesPlan(text, planPath, workspaceRoot)) continue;
     const limit = parseOwnerLimit(text);
     return {
       source: "owner-session",
@@ -160,6 +201,117 @@ function denyWithNotice(message, notice) {
   return { kind: "deny", message: text };
 }
 
+const BACKUP_SUFFIX_RE = /(\.bak[a-z0-9._-]*|\.orig[a-z0-9._-]*|~)$/iu;
+
+function backupSuffixAfterPlan(prompt, planPath) {
+  if (typeof prompt !== "string" || typeof planPath !== "string" || planPath.length === 0) return false;
+  const normalizedPrompt = prompt.replaceAll("\\", "/");
+  const normalizedPlan = planPath.replaceAll("\\", "/");
+  const escaped = escapeRegExp(normalizedPlan);
+  return new RegExp(`${escaped}(?:\\.bak[a-z0-9._-]*|\\.orig[a-z0-9._-]*|~)`, "iu").test(normalizedPrompt);
+}
+
+// The plan-path extractor stops at `.md`; the raw token is the only place a
+// `.bak-<stamp>` / `.orig` / `~` suffix survives.  Check both the raw prompt and
+// the resolved basename before any snapshot or reservation is written.
+function isBackupPlanPath(prompt, absolute, planPath) {
+  if (BACKUP_SUFFIX_RE.test(basename(absolute))) return true;
+  return backupSuffixAfterPlan(prompt, planPath);
+}
+
+function anchorRequestConflict({ anchorRoot, eventId, key }) {
+  if (!anchorRoot || !eventId) return null;
+  let entries;
+  try {
+    entries = readdirSync(anchorRoot, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    try {
+      const anchor = JSON.parse(readFileSync(join(anchorRoot, entry.name), "utf8"));
+      if (anchor?.schema === "plan-review-convergence/ledger-anchor/v1"
+        && anchor.firstRequestEventId === eventId
+        && anchor.W !== key) {
+        return anchor.W;
+      }
+    } catch {
+      // An unreadable anchor is not proof of a different request.
+    }
+  }
+  return null;
+}
+
+function displayMapFor(ledger) {
+  const map = {};
+  if (!ledger) return map;
+  const all = [...(ledger.openKeys?.() ?? []), ...(ledger.closed ?? [])];
+  const nativeIds = all
+    .map((key) => /^md:id:(\d+)$/u.exec(String(key)))
+    .filter(Boolean)
+    .map((match) => Number(match[1]));
+  // Three supported key classes:
+  //   md:id:<n>          native numbered markdown: keep its own [B<n>], no map entry
+  //   structured key     no native number: assign B<n> above every native id
+  //   md:<slug>/<digest> ID-less markdown: also assign B<n> above every native id,
+  //                      so the prompt display and the persisted reservation map agree
+  let next = (nativeIds.length > 0 ? Math.max(...nativeIds) : 0) + 1;
+  const seen = new Set();
+  for (const key of all) {
+    if (typeof key !== "string" || seen.has(key)) continue;
+    if (/^md:id:\d+$/u.test(key)) continue;
+    seen.add(key);
+    map[`B${next}`] = key;
+    next += 1;
+  }
+  return map;
+}
+
+function blockerEntries(keys, ledger) {
+  const map = displayMapFor(ledger);
+  const reverse = new Map(Object.entries(map).map(([display, key]) => [key, Number(display.slice(1))]));
+  const items = [];
+  for (const key of Array.isArray(keys) ? keys : []) {
+    const md = /^md:id:(\d+)$/u.exec(String(key));
+    const id = md ? Number(md[1]) : reverse.get(key) ?? null;
+    const held = ledger?.open?.get?.(key)
+      ?? (ledger?.rounds ?? []).flatMap((round) => round.findings ?? []).find((finding) => finding?.causeKey === key);
+    const text = typeof held?.note === "string" && held.note.trim() ? held.note : String(key);
+    items.push(id ? { id, text } : { text });
+  }
+  return items;
+}
+
+function reviewRoundNo(ledger) {
+  return (Array.isArray(ledger?.rounds) ? ledger.rounds.length : 0) + 1;
+}
+
+function minorNotes(ledger) {
+  const rounds = Array.isArray(ledger?.rounds) ? ledger.rounds : [];
+  const notes = [];
+  for (const finding of rounds.at(-1)?.findings ?? []) {
+    if (typeof finding?.note !== "string" || !finding.note.trim()) continue;
+    if (String(finding.severity ?? "").toLowerCase() === "blocker") continue;
+    notes.push(finding.note);
+  }
+  return notes;
+}
+
+function roundPromptFor({ state, ledger, absolute, phases }) {
+  const open = ledger ? ledger.openKeys() : [];
+  const closed = ledger ? [...(ledger.closed ?? [])] : [];
+  return buildRoundPrompt({
+    planPath: absolute,
+    phases,
+    roundNo: Number.isInteger(state?.roundNo) && state.roundNo >= 1 ? state.roundNo : reviewRoundNo(ledger),
+    openBlockers: blockerEntries(open, ledger),
+    closedBlockers: blockerEntries(closed, ledger),
+    nonBlockingNotes: minorNotes(ledger),
+    launchNonce: typeof state?.launchNonce === "string" ? state.launchNonce : null,
+  });
+}
+
 function logGate(value) {
   const path = process.env.PRC_GATE_LOG;
   if (!path) return;
@@ -175,7 +327,7 @@ function noticeFor({ receipt, state, stopReason = null, reviewStatus = null, wor
   return renderReviewNotice({
     receipt,
     findings: receipt.findings ?? [],
-    usage: state ? { U: state.U, B: state.B } : { U: 0, B: 5 },
+    usage: state ? { U: state.U, B: state.B } : { U: 0, B: null },
     childId: receipt.taskId ?? null,
     stopReason: stopReason ?? state?.stopReason ?? null,
     reviewStatus,
@@ -184,11 +336,19 @@ function noticeFor({ receipt, state, stopReason = null, reviewStatus = null, wor
 }
 
 function questionNotice(question) {
-  return [
+  const lines = [
     `[PRC_QUESTION ${question.questionId}] sha256=${question.bodySha256}`,
     question.body,
-    `답변: [PRC_ANSWER ${question.questionId} ${question.bodySha256}] yes`,
-  ].join("\n");
+  ];
+  if (question?.status === "answered" || question?.answerEventId) {
+    // The host already recorded the owner's answer; demanding the 64-hex chat
+    // frame again would force the owner to repeat a settled decision.
+    lines.push("답변: 호스트 기록에 이미 결속되었습니다. 64자리 해시를 다시 붙여넣을 필요가 없습니다.");
+  } else {
+    lines.push("답변: 호스트 질문 UI에서 답하면 자동으로 결속됩니다. 채팅으로만 답할 때는 아래 한 줄을 보내세요.");
+    lines.push(`[PRC_ANSWER ${question.questionId} ${question.bodySha256}] yes`);
+  }
+  return lines.join("\n");
 }
 
 /**
@@ -196,10 +356,10 @@ function questionNotice(question) {
  * here from the rejected snapshot digest and the live digest; the answer is read
  * only from the host transcript, never from a caller-provided event id.
  */
-function tryOwnerResume({ e, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt }) {
+function tryOwnerResume({ e, sessionId = null, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt, displayMap = null }) {
   const reviewedSha = receipt?.reviewedBodySha256 ?? state.reviewedBodySha256 ?? null;
   const explicitTranscript = ownerTranscript();
-  const sessionFile = explicitTranscript || findSessionFile(agentDir(), parentSessionId(e));
+  const sessionFile = explicitTranscript || findSessionFile(agentDir(), parentSessionId(e, sessionId));
   const historicalAnswer = (question) => {
     if (!sessionFile) return null;
     const createdAt = Date.parse(question.createdAt ?? "");
@@ -291,13 +451,13 @@ function tryOwnerResume({ e, state, stateRoot, workspaceId, workspaceRoot, absol
     }
     question = readQuestion(stateRoot, question.questionId);
   }
-  const launchKey = `${parentSessionId(e) ?? "host"}:${state.revision}:manual:${planSha256}`;
+  const launchKey = `${parentSessionId(e, sessionId) ?? "host"}:${state.revision}:manual:${planSha256}`;
   let manualSnapshot;
   try {
     manualSnapshot = captureReviewedSnapshot({
       stateRoot,
       planPath: absolute,
-      planBytes: readFileSync(absolute),
+      planBytes: readPlanBundle(absolute).bytes,
     });
   } catch (error) {
     return {
@@ -328,6 +488,7 @@ function tryOwnerResume({ e, state, stateRoot, workspaceId, workspaceRoot, absol
     expectedRevision: state.revision,
     reviewedBodySha256: manualSnapshot.reviewedBodySha256,
     reviewedSnapshotRef: manualSnapshot.reviewedSnapshotRef,
+    displayMap,
   });
   if (!manual.ok) {
     logGate({ event: "manual-denied", reason: manual.reason, questionId: question.questionId });
@@ -346,7 +507,7 @@ function tryOwnerResume({ e, state, stateRoot, workspaceId, workspaceRoot, absol
     reviewedSha,
     currentSha: planSha256,
   });
-  return { ok: true, question, launchKey };
+  return { ok: true, question, launchKey, state: manual.state };
 }
 
 export function gate(e, t, n, r) {
@@ -368,29 +529,36 @@ export function gate(e, t, n, r) {
       ? (typeof n.prompt === "string" ? n.prompt : typeof n.path === "string" ? n.path : "")
       : "";
   const planPath = planPathFromPrompt(planSource);
-  if (!planPath) return undefined;
-  logGate({ event: "plan", planPath, stateRoot: process.env.PRC_STATE_ROOT ?? null });
-
-  const stateRoot = process.env.PRC_STATE_ROOT;
+  if (!planPath) return deny("PRC_PLAN_PATH_UNRESOLVED");
+  const stateRoot = resolveStateRoot();
+  logGate({ event: "plan", planPath, stateRoot: stateRoot || null });
   if (!stateRoot) return deny("PRC_STATE_UNCONFIGURED");
   const workspaceRoot = resolve(process.env.PRC_WORKSPACE_ROOT ?? process.cwd());
   const workspaceId = process.env.PRC_WORKSPACE_ID ?? workspaceRoot;
   const absolute = resolve(workspaceRoot, planPath);
+  if (isBackupPlanPath(planSource, absolute, planPath)) return deny("PRC_PLAN_BACKUP_PATH");
 
-  let planBytes;
-  let planSha256;
+  let bundle;
   try {
-    planBytes = readFileSync(absolute);
-    planSha256 = createHash("sha256").update(planBytes).digest("hex");
-  } catch {
+    bundle = readPlanBundle(absolute);
+  } catch (error) {
+    if (error instanceof PlanBundleError) {
+      if (error.code === "TOO_LARGE" && error.file === basename(absolute)) return deny("PRC_PLAN_TOO_LARGE");
+      if (error.code !== "MISSING" || error.file !== basename(absolute)) return deny(`PRC_PLAN_BUNDLE_INVALID:${error.code}`);
+    }
     return deny("PRC_PLAN_UNREADABLE");
   }
+  const { bytes: planBytes, sha256: planSha256 } = bundle;
+  const promptFor = (state, ledger) => roundPromptFor({ state, ledger, absolute, phases: bundle.files.map(file => file.name) });
+  const clone = snapshotPathConflict({ stateRoot, sha256: planSha256, planPath: absolute });
+  if (clone) return deny("PRC_PLAN_CLONE_DETECTED");
 
-  const sessionId = parentSessionId(e);
+  const sessionId = parentSessionId(e, r);
   let request = ownerRequestEvidence({
     agentDir: agentDir(),
     sessionId,
     planPath: absolute,
+    workspaceRoot,
   });
   if (!request) {
     // A fresh host turn may not carry the original planning request in its own
@@ -398,7 +566,7 @@ export function gate(e, t, n, r) {
     // request row is still the owner's own instruction, never an agent claim.
     const transcript = ownerTranscript();
     if (transcript) {
-      request = ownerRequestEvidence({ planPath: absolute, sessionFile: transcript });
+      request = ownerRequestEvidence({ planPath: absolute, workspaceRoot, sessionFile: transcript });
     }
   }
   if (!request) return deny("PRC_OWNER_REQUEST_MISSING");
@@ -411,6 +579,13 @@ export function gate(e, t, n, r) {
     return deny("PRC_BUDGET_INVALID");
   }
   if (request.limit?.ambiguous) return deny("PRC_BUDGET_AMBIGUOUS");
+  // A consultation may read the plan, but it must not reserve a review round or
+  // touch the automatic budget.  It returns before initialize() so no ledger or
+  // snapshot is created for it.
+  if (isConsultationRole(t)) {
+    logGate({ event: "consultation", planPath: absolute, planSha256 });
+    return undefined;
+  }
 
   let key;
   try {
@@ -419,6 +594,9 @@ export function gate(e, t, n, r) {
     return deny("PRC_KEY_INVALID");
   }
 
+  const anchorRoot = resolve(workspaceRoot, ".omo", "plan-review-convergence");
+  const conflict = anchorRequestConflict({ anchorRoot, eventId: request.eventId, key });
+  if (conflict) return deny("PRC_DUPLICATE_REQUEST_PLAN");
   const initialized = initialize({
     root: stateRoot,
     workspaceId,
@@ -427,18 +605,37 @@ export function gate(e, t, n, r) {
     planSha256,
     explicitLimit: budget,
     firstRequest: request,
-    anchorRoot: resolve(workspaceRoot, ".omo", "plan-review-convergence"),
+    anchorRoot,
   });
   if (!initialized.ok) return deny(`PRC_${initialized.reason}`);
 
   let state = readState(stateRoot, key);
   if (!state) return deny("PRC_STATE_MISSING");
 
+  // A reservation left by a legacy consultation is closed through the host task
+  // record, never promoted into a review receipt.
+  if (state.status === "reserved" && !state.childReceiptId) {
+    const consult = resolveConsultationReservation({
+      agentDir: agentDir(),
+      stateRoot,
+      state,
+      planPath: absolute,
+      parentSessionFile: ownerTranscript() || null,
+      workspaceRoot,
+    });
+    if (consult.ok) {
+      logGate({ event: "consult-closed", taskId: consult.taskId });
+      const refreshed = readState(stateRoot, key);
+      if (refreshed) state = refreshed;
+    }
+  }
+
   // Bind the previous reservation to its host task record before judging a new
   // launch.  This is the real caller of bindReceipt: no harness completes a
   // round on the host's behalf.
   let round = null;
-  if (state.launchKey && state.reviewedSnapshotRef) {
+  if (state.launchKey && state.reviewedSnapshotRef
+    && state.status !== "consult-closed" && state.consultation !== true) {
     round = resolveReviewRound({
       agentDir: agentDir(),
       stateRoot,
@@ -446,6 +643,7 @@ export function gate(e, t, n, r) {
       planPath: absolute,
       currentSha: planSha256,
       parentSessionId: sessionId,
+      parentSessionFile: ownerTranscript() || null,
       workspaceRoot,
     });
     logGate({
@@ -458,11 +656,30 @@ export function gate(e, t, n, r) {
     });
     const refreshed = readState(stateRoot, key);
     if (refreshed) state = refreshed;
+    // A resolver may have finished a launch that a newer launch already replaced;
+    // never judge the refreshed state with the previous launch's receipt.
+    if (round?.ok && round.receipt?.launchKey && state.launchKey && round.receipt.launchKey !== state.launchKey) {
+      round = null;
+    }
   }
   const receipt = round?.ok
     ? round.receipt
-    : persistedReceipt({ stateRoot, launchKey: state.launchKey });
+    : persistedReceipt({
+      stateRoot,
+      launchKey: state.launchKey,
+      snapshotRef: state.reviewedSnapshotRef,
+      snapshotSha256: state.reviewedBodySha256,
+      taskId: state.childReceiptId,
+    });
   const notice = noticeFor({ receipt, state, workspaceRoot });
+  const ledger = round?.ok ? round.ledger : loadConvergenceLedger({ stateRoot, W: state.W });
+  const openKeys = ledger ? ledger.openKeys() : [];
+  // One shared reviewer-only view for every gate decision below.  A closed
+  // consultation is already credited here and in reserve().
+  const usage = reviewUsage(state);
+  // The exact map used to build this reservation's prompt.  It is captured now
+  // and persisted with the reservation state, never recomputed after the round.
+  const reservationMap = displayMapFor(ledger);
 
   if (state.status === "stop-unknown") {
     return denyWithNotice("PRC_STOPPED", notice);
@@ -471,15 +688,14 @@ export function gate(e, t, n, r) {
     return denyWithNotice(`PRC_NO_APPROVAL_${receipt.reason ?? "INCONCLUSIVE"}`, notice);
   }
   if (receipt && receipt.status === "APPROVED" && receipt.reviewedBodySha256 === planSha256) {
-    // The same bytes are already approved; a second reviewer would only consume
-    // budget without new evidence.  A changed plan falls through to the normal
-    // reservation path.
+    // Same bytes are already approved only when the ledger has no open blocker
+    // left.  An earlier approval never covers a blocker that remains open.
+    if (openKeys.length > 0) return denyWithNotice("PRC_NO_APPROVAL_OPEN_BLOCKERS", notice);
     return denyWithNotice("PRC_ALREADY_APPROVED", notice);
   }
 
   const stoppedExplicitly = state.status === "stopped";
   const rejected = receipt?.status === "CHANGES_REQUESTED" && receipt.verdict === "REJECT";
-  const ledger = round?.ok ? round.ledger : loadConvergenceLedger({ stateRoot, W: state.W });
   const rounds = Array.isArray(ledger?.rounds) ? ledger.rounds : [];
   const reservedRound = rounds.length >= 2 ? rounds.at(-2) : null;
   const newerReservation = Boolean(
@@ -508,8 +724,33 @@ export function gate(e, t, n, r) {
           findings: Array.isArray(reservedRound.findings) ? reservedRound.findings : [],
         }
         : null;
-      const outcome = nextRoundProgress({ reserved, next: receipt, W: state.W });
+      // The receipt already carries the reservation's own display map (attached
+      // in resolveReviewRound).  A post-receipt ledger view is not that map and
+      // must not be used to reconstruct an old round's identity.
+      // `round.ledger` already holds the receipt being judged; history is the
+      // rounds before it, so a key first seen in this response stays "fresh".
+      const outcome = nextRoundProgress({ reserved, next: receipt, W: state.W, history: rounds.slice(0, -1) });
       progress = { ...outcome, boundTo: { ...boundTo, reservedKeys: outcome.reservedKeys ?? null, nextKeys: outcome.nextKeys ?? null, sameKeys: outcome.sameKeys ?? null } };
+    } else if (
+      rounds.length === 1
+      && rejected
+      && !stoppedExplicitly
+      && state.lastKind !== "manual"
+      && (effectiveBudget(state) === null || usage.autoUsed < effectiveBudget(state))
+      && receipt.reviewedBodySha256
+      && receipt.reviewedBodySha256 !== planSha256
+    ) {
+      progress = {
+        allow: true,
+        reason: "PLAN_UPDATED_AFTER_R1_REJECT",
+        boundTo: {
+          ...boundTo,
+          reservedKeys: null,
+          nextKeys: null,
+          sameKeys: null,
+          currentSha: planSha256,
+        },
+      };
     } else {
       // No next-round review result is bound yet.  A new review must not be
       // launched and the automatic budget must not be charged until that
@@ -528,26 +769,47 @@ export function gate(e, t, n, r) {
     && !progress?.allow;
   if (manualRoundRejected) {
     logGate({ event: "manual-rejected", status: receipt.status, reason: receipt.reason ?? null });
-    return denyWithNotice(
-      `PRC_MANUAL_${receipt.status === "CHANGES_REQUESTED" ? "REJECTED" : "INCONCLUSIVE"}_AUTO_BLOCKED`,
-      notice,
-    );
+    const code = `PRC_MANUAL_${receipt.status === "CHANGES_REQUESTED" ? "REJECTED" : "INCONCLUSIVE"}_AUTO_BLOCKED`;
+    // Automatic retries stay blocked.  A new stop revision still gets its own
+    // approval question; the previous approval cannot be reused because the
+    // question id and owner-event ledger are bound to this revision.
+    if (state.stopRevision !== state.revision) {
+      const resumed = tryOwnerResume({
+        e, sessionId, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt,
+        displayMap: reservationMap,
+      });
+      if (resumed.ok) return { kind: "force", prompt: promptFor(resumed.state, ledger) };
+      return denyWithNotice(`${code}_${resumed.reason}`, resumed.notice ?? notice);
+    }
+    return denyWithNotice(code, notice);
   }
   if (stoppedExplicitly) {
     const resumed = tryOwnerResume({
-      e, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt,
+      e, sessionId, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt,
+      displayMap: reservationMap,
     });
-    if (resumed.ok) return undefined;
+    if (resumed.ok) return { kind: "force", prompt: promptFor(resumed.state, ledger) };
     return denyWithNotice(`PRC_STOPPED_${resumed.reason}`, resumed.notice ?? notice);
+  }
+  if (effectiveBudget(state) !== null && usage.autoUsed >= effectiveBudget(state)) {
+    const resumed = tryOwnerResume({
+      e, sessionId, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt,
+      displayMap: reservationMap,
+    });
+    if (resumed.ok) return { kind: "force", prompt: promptFor(resumed.state, ledger) };
+    return denyWithNotice(`PRC_BUDGET_EXHAUSTED_${resumed.reason}`, resumed.notice ?? notice);
   }
   if (rejected && !progress.allow) {
     const resumed = tryOwnerResume({
-      e, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt,
+      e, sessionId, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt,
+      displayMap: reservationMap,
     });
-    if (resumed.ok) return undefined;
+    if (resumed.ok) return { kind: "force", prompt: promptFor(resumed.state, ledger) };
     logGate({ event: "no-progress", reason: progress.reason, boundTo: progress.boundTo });
     const code = progress.reason === "NO_REVIEW_RESULT"
       ? "PRC_NO_REVIEW_RESULT"
+      : progress.reason === "OSCILLATION"
+        ? "PRC_NO_PROGRESS_OSCILLATION"
       : progress.reason === "SAME_BLOCKER"
         ? "PRC_NO_PROGRESS_SAME_BLOCKER"
         : resumed.reason === "RESUME_HASH_NOT_BOUND"
@@ -559,19 +821,12 @@ export function gate(e, t, n, r) {
     logGate({ event: "progress", reason: progress.reason, boundTo: progress.boundTo });
   }
 
-  if (state.autoUsed >= state.B) {
+  if (usage.autoUsed >= 1 && !progress?.allow) {
     const resumed = tryOwnerResume({
-      e, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt,
+      e, sessionId, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt,
+      displayMap: reservationMap,
     });
-    if (resumed.ok) return undefined;
-    return denyWithNotice(`PRC_BUDGET_EXHAUSTED_${resumed.reason}`, resumed.notice ?? notice);
-  }
-
-  if (state.autoUsed >= 1 && !progress?.allow) {
-    const resumed = tryOwnerResume({
-      e, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt,
-    });
-    if (resumed.ok) return undefined;
+    if (resumed.ok) return { kind: "force", prompt: promptFor(resumed.state, ledger) };
     const reason = progress?.reason === "NO_REVIEW_RESULT"
       ? "PRC_NO_REVIEW_RESULT"
       : resumed.reason === "RESUME_HASH_NOT_BOUND"
@@ -593,16 +848,18 @@ export function gate(e, t, n, r) {
     workspaceRoot,
     planPath: absolute,
     planSha256,
-    roundNo: (state.roundNo ?? 0) + 1,
+    roundNo: reviewRoundNo(ledger),
     launchKey,
     expectedRevision: state.revision,
     reviewedBodySha256: snapshot.reviewedBodySha256,
     reviewedSnapshotRef: snapshot.reviewedSnapshotRef,
+    displayMap: reservationMap,
   });
   if (!result.ok) {
     logGate({ event: "reserve-denied", reason: result.reason, launchKey });
     return denyWithNotice(`PRC_${result.reason}`, notice);
   }
+  const prompt = promptFor(result.state, ledger);
   logGate({
     event: "allow",
     key,
@@ -610,7 +867,12 @@ export function gate(e, t, n, r) {
     roundNo: result.state.roundNo,
     reviewedBodySha256: snapshot.reviewedBodySha256,
   });
-  return undefined;
+  logGate({
+    event: "round-prompt",
+    roundNo: result.state.roundNo,
+    openBlockers: ledger ? ledger.openKeys().length : 0,
+  });
+  return { kind: "force", prompt };
 }
 
 export function handoff(e, t, n, r) {
@@ -623,16 +885,16 @@ export function handoff(e, t, n, r) {
   if (!prompt || !EXECUTOR_PROMPT.test(prompt)) return undefined;
   const planPath = planPathFromPrompt(prompt);
   if (!planPath) return undefined;
-  const stateRoot = process.env.PRC_STATE_ROOT;
+  const stateRoot = resolveStateRoot();
   if (!stateRoot) return undefined;
   const workspaceRoot = resolve(process.env.PRC_WORKSPACE_ROOT ?? process.cwd());
   const workspaceId = process.env.PRC_WORKSPACE_ID ?? workspaceRoot;
   const absolute = resolve(workspaceRoot, planPath);
   let currentSha;
   try {
-    currentSha = sha256File(absolute);
+    currentSha = readPlanBundle(absolute).sha256;
   } catch {
-    return undefined;
+    currentSha = null;
   }
   let state;
   try {
@@ -647,7 +909,7 @@ export function handoff(e, t, n, r) {
     state,
     planPath: absolute,
     currentSha,
-    parentSessionId: parentSessionId(e),
+    parentSessionId: parentSessionId(e, r),
     workspaceRoot,
   });
   logGate({

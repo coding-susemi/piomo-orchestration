@@ -4,10 +4,22 @@ import { pathToFileURL } from "node:url";
 
 // The host decides its own plan-review admission first (`Ca`) and its own
 // plan-review prompt contract second; the managed delta runs only after those
-// decisions and before the spawn result leaves `Lk`.  This way a stock denial
-// never leaves a candidate reservation behind.
+// decisions and before the spawn result leaves `Lk`.  The host's own deny is
+// returned before either managed hook, so a stock denial never gets overwritten
+// by a PRC force and never leaves a candidate reservation behind.
 export const ANCHOR = 'return"deny"===s?.kind?';
-export const WRAPPER = "let __prc=__prcGate(e,t,n,r);if(__prc)return __prc;let __prcH=__prcHandoff(e,t,n,r);if(__prcH)return{kind:\"force\",prompt:__prcH};";
+export const DENY_GUARD = "if('deny'===s?.kind)return{kind:'deny',message:s.message};";
+export const WRAPPER = `${DENY_GUARD}let __prc=__prcGate(e,t,n,r);if(__prc)return __prc;let __prcH=__prcHandoff(e,t,n,r);if(__prcH)return{kind:\"force\",prompt:__prcH};`;
+
+/** The deny guard is a defensive ordering invariant, not a comment. */
+export function assertDenyPrecedence(patchedText) {
+  const denyAt = patchedText.indexOf(DENY_GUARD);
+  const gateAt = patchedText.indexOf("__prcGate(");
+  if (denyAt < 0) throw new Error("DENY_GUARD_MISSING");
+  if (gateAt < 0) throw new Error("PRC_GATE_MISSING");
+  if (gateAt < denyAt) throw new Error("DENY_ORDER_INVALID");
+  return true;
+}
 
 export function patchHost(hostText, extensionPath) {
   const anchorCount = hostText.split(ANCHOR).length - 1;
@@ -17,7 +29,9 @@ export function patchHost(hostText, extensionPath) {
   const lines = hostText.split("\n");
   const shebang = lines[0]?.startsWith("#!") ? `${lines.shift()}\n` : "";
   const body = lines.join("\n").replace(ANCHOR, `${WRAPPER}${ANCHOR}`);
-  return `${shebang}${importLine}\n${body}`;
+  const patched = `${shebang}${importLine}\n${body}`;
+  assertDenyPrecedence(patched);
+  return patched;
 }
 
 export function writePatchedHost({ hostPath, extensionPath, outPath }) {

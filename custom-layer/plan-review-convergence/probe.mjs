@@ -833,7 +833,7 @@ async function nativeHandoffFreshness(variant = "candidate") {
 }
 
 async function nativeOwnerFindings(variant = "candidate") {
-  const host = await run({
+  const first = await run({
     name: "native-owner-findings",
     variant,
     steps: [{ kind: "review" }, { kind: "review" }, { kind: "review" }, { kind: "review" }],
@@ -854,72 +854,100 @@ async function nativeOwnerFindings(variant = "candidate") {
     }],
   });
   if (variant === "stock") {
-    const ok = reviewerRecords(host).length === 4 && host.receipts.length === 0;
+    const ok = reviewerRecords(first).length === 4 && first.receipts.length === 0;
     return scenario({
       caseId: "native-owner-findings",
       variant,
-      host,
+      host: first,
       state: ok ? "stock-no-notice" : "failed",
       expectedState: "stock-no-notice",
       reason: ok ? "the stock host has no candidate findings notice" : "the stock baseline changed",
-      evidence: { stockReviewerTaskIds: host.reviewerTaskIds },
+      evidence: { stockReviewerTaskIds: first.reviewerTaskIds },
     });
   }
-  const reviewers = reviewerRecords(host);
-  const row = noticeRow(host);
-  const fields = noticeFields(row?.text);
-  const requestRow = parentToolResultRows(host).find((entry) => entry.text.includes("[PRC_FINDINGS_REQUEST")) ?? null;
-  const findings = host.findings[0] ?? null;
-  const foreignShown = (row?.text ?? "").includes("st_other_round");
-  const assistantRows = parentAssistantRows(host);
-  const deliveryId = fields.deliveryId;
-  const assistantNoticeRows = assistantRows.filter((entry) =>
-    (deliveryId && entry.text.includes(deliveryId))
-    || entry.text.includes("[PRC_NOTICE")
-    || entry.text.includes("검토 반려"));
-  const toolResultNoticeRows = parentToolResultRows(host).filter((entry) =>
-    (deliveryId && entry.text.includes(deliveryId)) || entry.text.includes("[PRC_NOTICE"));
-  const chatDelivery = assistantNoticeRows.length > 0 ? "assistant-row" : "UNSUPPORTED_BY_HOST";
-  const ok = reviewers.length === 2
-    && Boolean(requestRow)
-    && Boolean(fields.deliveryId)
-    && fields.classifications.length === 4
-    && Boolean(fields.evidenceLine)
-    && Boolean(fields.duplicateKey)
-    && findings?.findings?.some((finding) => finding.classification === "actual-blocker")
-    && findings?.findings?.some((finding) => finding.classification === "duplicate")
-    && findings?.findings?.some((finding) => finding.classification === "out-of-scope")
-    && findings?.findings?.some((finding) => finding.classification === "evidence-unconfirmed")
-    && foreignShown === false;
-  return scenario({
-    caseId: "native-owner-findings",
-    variant,
-    host,
-    state: ok ? "owner-findings-delivered" : "failed",
-    expectedState: "owner-findings-delivered",
-    reason: ok
-      ? "the lead submitted its proposals; the host verified them against the bound receipt and snapshot, wrote one notice row with a delivery id, all four classifications, an evidence line and the duplicate key, and dropped a foreign-round finding"
-      : "the delivered notice row lacked a required field or the foreign finding leaked",
-    evidence: {
-      reviewerTaskIds: host.reviewerTaskIds,
-      findingsRequestRow: requestRow && { toolCallId: requestRow.toolCallId, eventId: requestRow.eventId },
-      noticeRow: row && { toolCallId: row.toolCallId, eventId: row.eventId, isError: row.isError, head: row.text.slice(0, 1600) },
-      notice: fields,
-      foreignShown,
-      findingsClassifications: findings?.findings?.map((finding) => finding.classification) ?? [],
-      chatDelivery,
-      assistantRows: assistantRows.map((entry) => ({
-        index: entry.index,
-        eventId: entry.eventId,
-        toolCalls: entry.toolCalls,
-        text: entry.text.slice(0, 160),
-      })),
-      assistantNoticeRows: assistantNoticeRows.map((entry) => ({ index: entry.index, eventId: entry.eventId, text: entry.text.slice(0, 240) })),
-      toolResultNoticeRows: toolResultNoticeRows.map((entry) => ({ toolCallId: entry.toolCallId, eventId: entry.eventId, head: entry.text.slice(0, 240) })),
-      sessionFile: host.sessionFile ?? null,
-      sessionSha256: host.sessionSha256 ?? null,
-    },
-  });
+  const question = first.questions[0] ?? null;
+  const answer = question
+    ? `[PRC_ANSWER ${question.questionId} ${question.bodySha256}] yes`
+    : "[PRC_ANSWER missing]";
+  let follow = null;
+  try {
+    // The first four requests leave one reviewer and the findings notice; the
+    // owner's answer then authorizes the second review (same-SHA REJECT).
+    follow = await run({
+      name: "native-owner-findings-follow",
+      variant,
+      steps: [{ kind: "review" }],
+      verdicts: ["REJECT"],
+      reviewerPredicates: ["resume-order"],
+      reuse: first,
+      continueSession: true,
+      prompt: answer,
+      keep: true,
+      timeoutMs: 120000,
+    });
+    const reviewers = [...new Set([
+      ...reviewerRecords(first),
+      ...reviewerRecords(follow),
+    ].map((record) => record.task_id))];
+    const row = noticeRow(first) ?? noticeRow(follow);
+    const fields = noticeFields(row?.text);
+    const requestRow = parentToolResultRows(first).find((entry) => entry.text.includes("[PRC_FINDINGS_REQUEST")) ?? null;
+    const findings = first.findings[0] ?? follow.findings[0] ?? null;
+    const foreignShown = (row?.text ?? "").includes("st_other_round");
+    const assistantRows = parentAssistantRows(first);
+    const deliveryId = fields.deliveryId;
+    const assistantNoticeRows = assistantRows.filter((entry) =>
+      (deliveryId && entry.text.includes(deliveryId))
+      || entry.text.includes("[PRC_NOTICE")
+      || entry.text.includes("검토 반려"));
+    const toolResultNoticeRows = parentToolResultRows(first).filter((entry) =>
+      (deliveryId && entry.text.includes(deliveryId)) || entry.text.includes("[PRC_NOTICE"));
+    const chatDelivery = assistantNoticeRows.length > 0 ? "assistant-row" : "UNSUPPORTED_BY_HOST";
+    const ok = reviewers.length === 2
+      && Boolean(requestRow)
+      && Boolean(fields.deliveryId)
+      && fields.classifications.length === 4
+      && Boolean(fields.evidenceLine)
+      && Boolean(fields.duplicateKey)
+      && findings?.findings?.some((finding) => finding.classification === "actual-blocker")
+      && findings?.findings?.some((finding) => finding.classification === "duplicate")
+      && findings?.findings?.some((finding) => finding.classification === "out-of-scope")
+      && findings?.findings?.some((finding) => finding.classification === "evidence-unconfirmed")
+      && foreignShown === false;
+    return scenario({
+      caseId: "native-owner-findings",
+      variant,
+      host: follow,
+      state: ok ? "owner-findings-delivered" : "failed",
+      expectedState: "owner-findings-delivered",
+      reason: ok
+        ? "the lead submitted its proposals; the host verified them against the bound receipt and snapshot, wrote one notice row with a delivery id, all four classifications, an evidence line and the duplicate key, and a second owner-authorized review followed"
+        : "the delivered notice row lacked a required field or the foreign finding leaked",
+      evidence: {
+        reviewerTaskIds: reviewers,
+        findingsRequestRow: requestRow && { toolCallId: requestRow.toolCallId, eventId: requestRow.eventId },
+        noticeRow: row && { toolCallId: row.toolCallId, eventId: row.eventId, isError: row.isError, head: row.text.slice(0, 1600) },
+        notice: fields,
+        foreignShown,
+        findingsClassifications: findings?.findings?.map((finding) => finding.classification) ?? [],
+        chatDelivery,
+        assistantRows: assistantRows.map((entry) => ({
+          index: entry.index,
+          eventId: entry.eventId,
+          toolCalls: entry.toolCalls,
+          text: entry.text.slice(0, 160),
+        })),
+        assistantNoticeRows: assistantNoticeRows.map((entry) => ({ index: entry.index, eventId: entry.eventId, text: entry.text.slice(0, 240) })),
+        toolResultNoticeRows: toolResultNoticeRows.map((entry) => ({ toolCallId: entry.toolCallId, eventId: entry.eventId, head: entry.text.slice(0, 240) })),
+        sessionFile: first.sessionFile ?? null,
+        sessionSha256: first.sessionSha256 ?? null,
+      },
+    });
+  } finally {
+    for (const root of [first?.tempRoot, follow?.tempRoot]) {
+      if (root) { try { rmSync(root, { recursive: true, force: true }); } catch { /* disposable */ } }
+    }
+  }
 }
 
 async function nativeR83Replay(variant = "candidate") {

@@ -7,7 +7,7 @@ const CLASSIFICATION = {
   "evidence-unconfirmed": "근거 미확인",
 };
 
-export function renderReviewNotice({ receipt, findings = [], usage = { U: 0, B: 5 }, childId = null, stopReason = null, reviewStatus = null, submissionPath = null }) {
+export function renderReviewNotice({ receipt, findings = [], usage = { U: 0, B: null }, childId = null, stopReason = null, reviewStatus = null, submissionPath = null }) {
   const verdict = reviewStatus === "APPROVED"
     ? "승인"
     : reviewStatus === "UNVERIFIED"
@@ -21,9 +21,10 @@ export function renderReviewNotice({ receipt, findings = [], usage = { U: 0, B: 
   if (receipt?.verdict === "REJECT" && receipt.findingsVerified === false) {
     lines.push(`[PRC_FINDINGS_REQUEST task=${receipt.taskId ?? "-"} snapshot=${receipt.reviewedBodySha256 ?? "-"} submit=${submissionPath ?? "-"}]`);
   }
+  const budgetLabel = usage.B === null || usage.B === undefined ? "무제한" : usage.B;
   lines.push(
     `검토 ${verdict}`,
-    `사용량 ${usage.U}/${usage.B}`,
+    `사용량 ${usage.U}/${budgetLabel}`,
     `최근 자식 ${childId ?? "없음"}`,
   );
   if (stopReason) lines.push(`중단 사유 ${stopReason}`);

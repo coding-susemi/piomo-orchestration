@@ -339,10 +339,12 @@ export function publishQuestion({ root, questionId, sessionFile }) {
         });
       }
     }
+    let fromToolResult = false;
     if (matches.length === 0) {
       // The gate's own deny message is written by the host as a tool result.
       // That is a host row, not an agent's copied text, and it is the first
       // place the question becomes visible to the owner.
+      fromToolResult = true;
       for (const [index, line] of lines.entries()) {
         if (!line.includes("[PRC_QUESTION")) continue;
         let entry;
@@ -362,7 +364,9 @@ export function publishQuestion({ root, questionId, sessionFile }) {
         });
       }
     }
-    if (matches.length !== 1) return { ok: false, reason: "QUESTION_NOT_PUBLISHED", matches: matches.length };
+    if (fromToolResult ? matches.length < 1 : matches.length !== 1) {
+      return { ok: false, reason: "QUESTION_NOT_PUBLISHED", matches: matches.length };
+    }
     const [match] = matches;
     question.hostRequestId = match.requestId;
     question.hostQuestionEventId = match.eventId;
@@ -476,6 +480,7 @@ export function reserveManual({
   expectedRevision,
   reviewedBodySha256 = null,
   reviewedSnapshotRef = null,
+  displayMap = null,
 }) {
   const { key } = logicalKey({ workspaceId, workspaceRoot, planPath, cwd });
   return withQuestionLock(root, questionId, () => {
@@ -494,7 +499,11 @@ export function reserveManual({
       return { ok: false, reason: "RESUME_HASH_NOT_BOUND" };
     }
     if (question.scope !== "one_review") return { ok: false, reason: "SCOPE_INVALID" };
-    if (question.reviewedSha === question.currentSha) {
+    // An explicit owner answer may authorize one more review of unchanged bytes
+    // after a rejection (a second reviewer can find a different blocker key);
+    // the one-shot manual budget still applies.  A non-rejection resume still
+    // requires new bytes.
+    if (question.reviewedSha === question.currentSha && question.remainingReason !== "REJECT") {
       return { ok: false, reason: "NO_NEW_REVISION" };
     }
     if (question.currentSha !== planSha256) {
@@ -531,6 +540,7 @@ export function reserveManual({
       expectedRevision: state.revision,
       reviewedBodySha256: reviewedBodySha256 ?? question.currentSha,
       reviewedSnapshotRef: reviewedSnapshotRef ?? question.reviewedSnapshotRef,
+      displayMap,
     });
     if (!result.ok) return result;
     question.status = "consumed";
