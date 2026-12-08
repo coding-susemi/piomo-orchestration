@@ -1096,7 +1096,34 @@ export function verifyChildSessionProvenance({ agentDir, taskRecord, workspaceRo
   return { ok: false, reason: "CHILD_SESSION_PROVENANCE_MISMATCH" };
 }
 
-function parseReadChunk(text, offset, truncation = null) {
+// The host appends its remaining-lines notice as a separate model-facing text
+// part.  That part is host metadata, not file bytes: hashing it as content
+// makes a complete multi-chunk read fail even though the reviewer read the
+// whole file.  A footer-shaped line inside the content part stays file bytes.
+const HOST_READ_FOOTER = /^\[(?:(?:Showing lines \d+-\d+ of (\d+)(?: \([^)]*\))?)|(?:(\d+) more lines in file))\. Use offset=(\d+) to continue\.\]$/u;
+
+function splitReadResult(parts) {
+  const texts = Array.isArray(parts) ? parts.filter((part) => part?.type === "text") : [];
+  const last = texts.at(-1);
+  const match = last && last.audience ? HOST_READ_FOOTER.exec(String(last.text ?? "").trim()) : null;
+  if (!match) return { text: texts.map((part) => part.text ?? "").join("\n"), footer: null };
+  return {
+    text: texts.slice(0, -1).map((part) => part.text ?? "").join("\n"),
+    footer: {
+      total: match[1] ? Number(match[1]) : null,
+      more: match[2] ? Number(match[2]) : null,
+      nextOffset: Number(match[3]),
+    },
+  };
+}
+
+function countChunkLines(content) {
+  const parts = content.split(/\r?\n/u);
+  if (parts.at(-1) === "") parts.pop();
+  return parts.length;
+}
+
+function parseReadChunk(text, offset, truncation = null, footer = null) {
   if (truncation && truncation.truncated === true) {
     // The host's own truncation metadata distinguishes a real truncation from a
     // plan that merely ends in footer-shaped text.
@@ -1105,7 +1132,7 @@ function parseReadChunk(text, offset, truncation = null) {
     const totalLines = Number(truncation.totalLines);
     const lineCount = Number.isFinite(outputLines) && outputLines > 0
       ? outputLines
-      : content.split(/\r?\n/u).length;
+      : countChunkLines(content);
     const end = offset + lineCount - 1;
     return {
       content,
@@ -1116,11 +1143,20 @@ function parseReadChunk(text, offset, truncation = null) {
       truncated: true,
     };
   }
-  // No host truncation metadata: the result text is the exact requested bytes.
-  // A footer-shaped ending is file content and must never be stripped.
+  // No host truncation metadata: the result body (the separate footer part has
+  // already been removed) is the exact requested bytes.  A footer-derived total
+  // is the only coverage signal; the bytes still decide the hash.
   const content = text;
-  const lineCount = content.split(/\r?\n/u).length;
-  return { content, end: offset + lineCount - 1, total: null, complete: true, footer: false, truncated: false };
+  const end = offset + countChunkLines(content) - 1;
+  const total = footer ? (footer.total ?? footer.nextOffset - 1 + footer.more) : null;
+  return {
+    content,
+    end,
+    total: Number.isFinite(total) ? total : null,
+    complete: footer ? (Number.isFinite(total) ? end >= total : false) : true,
+    footer: Boolean(footer),
+    truncated: false,
+  };
 }
 
 /**
@@ -1128,8 +1164,9 @@ function parseReadChunk(text, offset, truncation = null) {
  * file in line-addressed chunks and appends a "[Showing lines ...]" footer to a
  * truncated chunk; the same file can appear once as an absolute path and once as
  * a workspace-relative path.  A read is bound by content: the chunks of one
- * canonical file are joined in offset order (the joining newline restores the
- * broken line boundary), the footer is removed, and the bytes must hash to the
+ * canonical file are joined in offset order (host chunk bodies may or may not
+ * keep the trailing newline, so direct and newline joins are both tried), the
+ * host's separate footer part is removed, and the bytes must hash to the
  * frozen snapshot.  The prompt's path string is not evidence.  When the host
  * leaves no usable read, the caller closes the approval as UNSUPPORTED_BY_HOST
  * instead of inventing one.
@@ -1169,11 +1206,12 @@ export function readChildSessionRead({ agentDir, taskRecord, planPath, expectedS
     }
     if (message.role === "toolResult" && calls.has(message.toolCallId) && message.toolName === "read" && message.isError !== true) {
       const parts = Array.isArray(message.content) ? message.content : [];
-      const text = parts.filter((part) => part?.type === "text").map((part) => part.text ?? "").join("\n");
+      const read = splitReadResult(parts);
       results.set(message.toolCallId, {
         lineIndex: index,
         eventId: sha256Bytes(Buffer.from(line, "utf8")),
-        text,
+        text: read.text,
+        footer: read.footer,
         truncation: message.details?.truncation ?? null,
       });
     }
@@ -1182,7 +1220,7 @@ export function readChildSessionRead({ agentDir, taskRecord, planPath, expectedS
   for (const [callId, call] of calls) {
     const result = results.get(callId);
     if (!result) continue;
-    const parsed = parseReadChunk(result.text, call.offset, result.truncation);
+    const parsed = parseReadChunk(result.text, call.offset, result.truncation, result.footer);
     const group = groups.get(call.key) ?? { path: call.path, chunks: [] };
     group.chunks.push({
       path: call.path,
@@ -1253,10 +1291,15 @@ export function readChildSessionRead({ agentDir, taskRecord, planPath, expectedS
       if (!contiguous || !chunks.at(-1).complete) continue;
       const totals = [...new Set(chunks.map((chunk) => chunk.total).filter((total) => Number.isFinite(total)))];
       if (totals.length > 1) continue;
-      if (totals.length === 1 && chunks.at(-1).end !== totals[0]) continue;
+      // The footer's "more lines" count can include the final phantom line, so
+      // allow one line of slack; the joined bytes must still hash to the
+      // snapshot, which is the actual proof of complete coverage.
+      if (totals.length === 1 && chunks.at(-1).end + 1 < totals[0]) continue;
+      const joinedDirect = chunks.map((chunk) => chunk.content).join("");
       const joinedLf = chunks.map((chunk) => chunk.content).join("\n");
       const joinedCrlf = chunks.map((chunk) => chunk.content).join("\r\n");
       const variants = [
+        ...variantsFor(joinedDirect),
         ...variantsFor(joinedLf),
         joinedCrlf,
         `${joinedCrlf}\n`,
