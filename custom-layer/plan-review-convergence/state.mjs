@@ -487,13 +487,23 @@ export function reserve({
     } else if (kind === "manual") {
       if (!ownerEventId) return { ok: false, reason: "OWNER_EVENT_REQUIRED" };
       if (state.usedOwnerEventIds.includes(ownerEventId)) return { ok: false, reason: "OWNER_EVENT_REUSED" };
-      const stopRevision = Number.isInteger(state.stopRevision) ? state.stopRevision : null;
+      // A ledger that ever recorded stop-scoped manual accounting is not
+      // legacy.  When a rejected or inconclusive manual round leaves
+      // stopRevision null, the current revision is the next stop revision:
+      // each stop gets its own approval, so the next reservation must not fall
+      // back to the global one-shot just because manualUsed >= 1.
+      const stopScoped = history.some((entry) =>
+        entry && (Number.isInteger(entry.manualForStop) || Number.isInteger(entry.stopRevision)));
+      const stopRevision = Number.isInteger(state.stopRevision)
+        ? state.stopRevision
+        : (stopScoped ? state.revision : null);
       if (stopRevision !== null) {
         if (manualUsedForStop(history, stopRevision) >= 1) {
           return { ok: false, reason: "MANUAL_EXHAUSTED" };
         }
       } else if (state.manualUsed >= 1) {
-        // Legacy ledger without a stop revision keeps the old global one-shot.
+        // Legacy ledger without any stop-scoped manual accounting keeps the old
+        // global one-shot.
         return { ok: false, reason: "MANUAL_EXHAUSTED" };
       }
     } else {
