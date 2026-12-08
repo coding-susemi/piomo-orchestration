@@ -102,25 +102,51 @@ function parseCutoffMs(since) {
   return Number.isFinite(value) ? value : null;
 }
 
-function findTaskRecordState(agentDir, taskId, workspaceRoot = null) {
-  if (typeof taskId !== "string" || taskId.length === 0) return { record: null, unreadable: false };
-  let record = null;
+// The host mints short task ids (`st_<8 hex>`) from the launch time, not from a
+// global counter, so two projects can hold a record with the same id.  A bare
+// id is therefore not a key across the shared agent directory; the producer
+// identity (launch parent session, and the root when known) binds the record.
+// A record from another project must never stand in for a missing local one.
+function findTaskRecordState(agentDir, taskId, workspaceRoot = null, identity = null) {
+  if (typeof taskId !== "string" || taskId.length === 0) {
+    return { record: null, unreadable: false, foreign: 0, ambiguous: false };
+  }
+  const matches = [];
   let unreadable = false;
   for (const path of taskRecordPaths(agentDir, workspaceRoot)) {
     try {
       const parsed = JSON.parse(readFileSync(path, "utf8"));
-      if (!record && parsed?.task_id === taskId) record = parsed;
+      if (parsed?.task_id === taskId) matches.push(parsed);
     } catch {
       // A file named for this task that cannot be parsed makes the observation
       // incomplete; an unrelated unreadable file is not this task's evidence.
       if (String(path).includes(taskId)) unreadable = true;
     }
   }
-  return { record, unreadable };
+  const parentSessionId = typeof identity?.parentSessionId === "string" && identity.parentSessionId.length > 0
+    ? identity.parentSessionId
+    : null;
+  const rootSessionId = typeof identity?.rootSessionId === "string" && identity.rootSessionId.length > 0
+    ? identity.rootSessionId
+    : null;
+  if (!parentSessionId) {
+    // No producer identity: a repeated short id is ambiguous, so only a single
+    // record may answer it.  Two records fail closed instead of picking one.
+    return matches.length === 1
+      ? { record: matches[0], unreadable, foreign: 0, ambiguous: false }
+      : { record: null, unreadable, foreign: matches.length, ambiguous: matches.length > 1 };
+  }
+  const bound = matches.filter((record) => record
+    && record.parent_session_id === parentSessionId
+    && (!rootSessionId || !record.root_session_id || record.root_session_id === rootSessionId));
+  if (bound.length === 1) {
+    return { record: bound[0], unreadable, foreign: matches.length - 1, ambiguous: false };
+  }
+  return { record: null, unreadable, foreign: matches.length, ambiguous: bound.length > 1 };
 }
 
-export function findTaskRecord(agentDir, taskId, workspaceRoot = null) {
-  return findTaskRecordState(agentDir, taskId, workspaceRoot).record;
+export function findTaskRecord(agentDir, taskId, workspaceRoot = null, identity = null) {
+  return findTaskRecordState(agentDir, taskId, workspaceRoot, identity).record;
 }
 
 function readTaskRecords(agentDir, workspaceRoot = null) {
@@ -930,6 +956,7 @@ export function findLaunchedReviewer({ agentDir, sessionFile = null, parentSessi
   const recordFailures = {
     unreadable: 0,
     missing: 0,
+    foreign: 0,
     parent: 0,
     role: 0,
     notTerminal: 0,
@@ -940,7 +967,7 @@ export function findLaunchedReviewer({ agentDir, sessionFile = null, parentSessi
   for (const launch of launched) {
     if (seen.has(launch.taskId)) continue;
     seen.add(launch.taskId);
-    const found = findTaskRecordState(agentDir, launch.taskId, workspaceRoot);
+    const found = findTaskRecordState(agentDir, launch.taskId, workspaceRoot, { parentSessionId });
     if (found.unreadable) {
       recordFailures.unreadable += 1;
       observedRecords.push({ taskId: launch.taskId, status: null, reason: "RECORD_UNREADABLE" });
@@ -949,8 +976,15 @@ export function findLaunchedReviewer({ agentDir, sessionFile = null, parentSessi
     }
     const record = found.record;
     if (!record) {
-      recordFailures.missing += 1;
-      observedRecords.push({ taskId: launch.taskId, status: null, reason: "RECORD_MISSING" });
+      // Same-id records from another project are not this launch's evidence.
+      // They are reported, but they cannot become a parent mismatch.
+      if (found.foreign > 0) {
+        recordFailures.foreign += 1;
+        observedRecords.push({ taskId: launch.taskId, status: null, reason: found.ambiguous ? "RECORD_AMBIGUOUS" : "RECORD_FOREIGN" });
+      } else {
+        recordFailures.missing += 1;
+        observedRecords.push({ taskId: launch.taskId, status: null, reason: "RECORD_MISSING" });
+      }
       unresolved.push({ reason: "LAUNCH_TASK_NOT_FOUND", classification: "unresolved", lineIndex: launch.lineIndex });
       continue;
     }
@@ -1387,7 +1421,11 @@ export function resolveReviewRound({
     ?? (state.childReceiptId ? null : parentSessionId);
   let record = null;
   if (state.childReceiptId) {
-    record = findTaskRecord(agentDir, state.childReceiptId, workspaceRoot);
+    // The receipt is already bound, but its short task id can repeat in another
+    // project; the reservation's own parent is the only allowed selector.
+    record = findTaskRecord(agentDir, state.childReceiptId, workspaceRoot, {
+      parentSessionId: expectedParentSessionId,
+    });
     if (!record) return { ok: false, reason: "NO_RECEIPT" };
   } else {
     // Ordinary linkage requires a real reservation creation cutoff; a missing
