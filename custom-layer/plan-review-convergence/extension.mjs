@@ -391,7 +391,11 @@ function tryOwnerResume({ e, sessionId = null, state, stateRoot, workspaceId, wo
     reviewedSha,
     currentSha: planSha256,
     reviewedSnapshotRef: state.reviewedSnapshotRef,
-    remainingReason: receipt?.status === "CHANGES_REQUESTED" ? "REJECT" : (state.stopReason ?? "STOP"),
+    remainingReason: receipt?.status === "CHANGES_REQUESTED"
+      ? "REJECT"
+      : receipt?.status === "INCONCLUSIVE"
+        ? "INCONCLUSIVE"
+        : (state.stopReason ?? "STOP"),
     planPath: absolute,
   });
   let question = ensured.question;
@@ -685,6 +689,20 @@ export function gate(e, t, n, r) {
     return denyWithNotice("PRC_STOPPED", notice);
   }
   if (receipt && receipt.status === "INCONCLUSIVE") {
+    // An inconclusive round is neither approval nor a usable review result:
+    // the reviewer produced no single verdict token.  It must still reach the
+    // owner question, otherwise explicit approval can never unlock the plan
+    // and the round deadlocks forever.  A manual round that is already terminal
+    // for this revision keeps its existing fail-closed denial.
+    const terminalManual = state.lastKind === "manual" && state.stopRevision === state.revision;
+    if (!terminalManual) {
+      const resumed = tryOwnerResume({
+        e, sessionId, state, stateRoot, workspaceId, workspaceRoot, absolute, planSha256, receipt,
+        displayMap: reservationMap,
+      });
+      if (resumed.ok) return { kind: "force", prompt: promptFor(resumed.state, ledger) };
+      return denyWithNotice(`PRC_NO_APPROVAL_${receipt.reason ?? "INCONCLUSIVE"}`, resumed.notice ?? notice);
+    }
     return denyWithNotice(`PRC_NO_APPROVAL_${receipt.reason ?? "INCONCLUSIVE"}`, notice);
   }
   if (receipt && receipt.status === "APPROVED" && receipt.reviewedBodySha256 === planSha256) {

@@ -500,10 +500,15 @@ export function reserveManual({
     }
     if (question.scope !== "one_review") return { ok: false, reason: "SCOPE_INVALID" };
     // An explicit owner answer may authorize one more review of unchanged bytes
-    // after a rejection (a second reviewer can find a different blocker key);
-    // the one-shot manual budget still applies.  A non-rejection resume still
-    // requires new bytes.
-    if (question.reviewedSha === question.currentSha && question.remainingReason !== "REJECT") {
+    // after a rejection (a second reviewer can find a different blocker key) or
+    // after an inconclusive round (no usable verdict was produced, so the plan
+    // itself does not need to change); the one-shot manual budget still applies.
+    // Any other resume reason still requires new bytes.
+    if (
+      question.reviewedSha === question.currentSha
+      && question.remainingReason !== "REJECT"
+      && question.remainingReason !== "INCONCLUSIVE"
+    ) {
       return { ok: false, reason: "NO_NEW_REVISION" };
     }
     if (question.currentSha !== planSha256) {
