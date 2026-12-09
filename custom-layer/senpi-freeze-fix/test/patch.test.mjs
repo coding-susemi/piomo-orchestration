@@ -29,12 +29,16 @@ const SENPI_21_3_ROOT =
 const SENPI_25_2_ROOT =
   process.env.SENPI_25_2_ROOT ??
   "C:/Users/USER/.omo-stable-500/staging/upgrade-5.1.48/pristine-senpi";
+const SENPI_19_5_ROOT =
+  process.env.SENPI_19_5_ROOT ??
+  "C:/Users/USER/.omo-stable-500/staging/upgrade-5.1.81/scratch-tree/node_modules/@code-yeongyu/senpi";
 
 const VERSION_SOURCES = {
   "2026.10.19": SENPI_ROOT,
   "2026.10.19-2": SENPI_19_2_ROOT,
   "2026.10.21-3": SENPI_21_3_ROOT,
   "2026.10.25-2": SENPI_25_2_ROOT,
+  "2026.11.19-5": SENPI_19_5_ROOT,
 };
 
 function installed(version) {

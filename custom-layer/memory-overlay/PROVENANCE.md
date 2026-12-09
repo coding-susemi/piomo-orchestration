@@ -1,5 +1,10 @@
 # memory-overlay - provenance
 
+## 5.1.81 re-capture (2026-11-23, omo-ai 5.1.81 / senpi 2026.11.19-5)
+
+Generation `C:/Users/USER/.omo-stable-500/staging/memory-rollback-5.1.81-r1`, manifest sha256 `09ff35c12734f4db7540a595b84eacc63cefe7ad27436f151de312450a082d14`, gate `b9c2f4f3e2d63d0329f10df71d0834652f01367949635915df34f7b834218d54`. Patched bundles: `omo.js` `37022d7f3363e8661e498176d43e6aef71994746f8aaac850482d3b0b69b1ea5`, `omo-memory-doctor.js` `aba965e9f8c8a9b5b3ffdff9b63d2ecb4b749c155c4f1fddd2df692b7884f17c`, `omo-memory-memfs.js` `7be447bbd8c1b541438964f4c4c6cd78eaee69e75c4bed37b2d132f1885fa28e`. Stock comparison: official omo-ai 5.1.81 tarball at `staging/upgrade-5.1.81/pristine-omo-ai` (`omo.js` `4a685b45`, doctor `5f999ee2`, memfs `cf581925`). The 29 boot-observed extension entries are unchanged; only memory-transaction bytes differ. Build inputs (`gate.mjs`, `bundle-patch.mjs`) were refreshed from the 5.1.81 staging candidate. PR status was not re-queried in this pass. Sections below describe earlier generations.
+
+
 ## R24 re-capture (2026-10-28, omo-ai 5.1.48 / senpi 2026.10.25-2)
 
 Generation `C:/Users/USER/.omo-stable-500/staging/memory-rollback-5.1.48-r1`, manifest sha256 `f84bdb69ea293b89c5d76bcece05db0e267532208619b05f67fb2d8a29c5e002`, gate `cf5bd2bdd951a3b3105447920b7e7a4283737e09a3b85ba4f89378441f1fd35e`. Build project `C:/Users/USER/orca/projects/piomo-memory-rollback-5.1.48` (copy of the 5.1.44 project, no git). Stock comparison: official omo-ai 5.1.48 tarball unpacked at `staging/upgrade-5.1.48/pristine-omo-ai`. Patched bundles: `omo.js` `44849d96...`, `omo-memory-doctor.js` `cf942862...`, `omo-memory-memfs.js` `1ea49d97...`; the other 767 package files equal stock. Catch bindings re-derived from the 5.1.48 bytes. Baseline reproduces the defect and the patched build recovers on the isolated 2026.10.25-2 tree. PR #10000 is still OPEN (head `4bec605458f7466eff0fae740db0d40c3486510c`). The sections below describe earlier generations.

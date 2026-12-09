@@ -1,0 +1,140 @@
+{
+  "schema": "f3-process-policy-qualification/1",
+  "version": "5.1.60",
+  "baselineSha256": "f6deddc72924134b7ddbae9fafdd4912cc79faf151c2921357a1a2c19d640441",
+  "planSha256": "2a4563fe610277b750baf6043f3380d65a7cc7bfbc4c9f34f967e16ed0b42ebc",
+  "paths": {
+    "P": "C:/Users/USER/.omo-stable-500/staging/memory-rollback-5.1.60-r1/package",
+    "S": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi",
+    "Q": "C:/Users/USER/orca/projects/piomo-orchestration-source/custom-layer/f3-process-policy-direct-wake",
+    "B": "D:/omo-research/once-human-f3-host-assessment-20261111-r1/.omo/evidence/f3-process-policy-repair/candidate",
+    "E": "D:/omo-research/once-human-f3-host-assessment-20261111-r1/.omo/evidence/f3-process-policy-repair/qualification"
+  },
+  "enginePins": [
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/cli/args.js",
+      "sha256": "aff1ea1ac23657d43a6cb63d70dbe066c979c61e413baee9618e7e7fc2e1c3c0",
+      "bytes": 29450
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/core/sdk.js",
+      "sha256": "93370126720c7dff3137281abaa8d7712b71c9f44004d800adab743d5a7939fd",
+      "bytes": 25703
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/core/agent-session.js",
+      "sha256": "77012f0b79c755397e6eb7d8aba540416a47ecb8bab898d971402640d55f040d",
+      "bytes": 604648
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/core/runtime/bootstrap.js",
+      "sha256": "f1b0485bf1c06a0038084241ff2800791713d60d38807bfe368a354b55618967",
+      "bytes": 5743
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/core/resource-loader.js",
+      "sha256": "a52813457309807fd8c688bbe40ac1f4618125089e8afc83f7542d59245f91ea",
+      "bytes": 68190
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/core/extensions/types.d.ts",
+      "sha256": "a45cda31182176cb1fd262032b39998c196f704c8c4576cc07bd9ee769bd1276",
+      "bytes": 152559
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/core/extensions/runner.js",
+      "sha256": "f5bbf647565f45fafef475d1aedcf5b5491823853f45c6c10f3e0d92ebb610ea",
+      "bytes": 105840
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/core/session-manager.js",
+      "sha256": "bb6fa696670461e9d26908cf6cfc6bebf4373b95d19453cc498bbc8a3a5de085",
+      "bytes": 127715
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/modes/rpc/connection-handler.js",
+      "sha256": "659bf24849c3b006929fd5e2755c430575c7ad752adad4282a4dc4eb58f4936b",
+      "bytes": 100304
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/core/extensions/builtin/terminal/tools/monitor.js",
+      "sha256": "139347f6c7468e251820429674a813bd7d8d23c1aa33adda0bd5db9342553a8c",
+      "bytes": 12721
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/core/extensions/builtin/terminal/file-monitor-source.js",
+      "sha256": "3dc91493a868f3d9b137b6f7ecd24e5440237ad29b6ea801041cf8f9df651d87",
+      "bytes": 10621
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/dist/core/extensions/builtin/terminal/tools/kill-bash.js",
+      "sha256": "4705af1830ba5680c3e778db678d400c9ee5439b3080c85de50bc4610b48009d",
+      "bytes": 2899
+    },
+    {
+      "path": "C:/Users/USER/.bun/install/global/node_modules/@code-yeongyu/senpi/package.json",
+      "sha256": "a9d8db59238194bf16b06ca8c7e7dfd267ba0d13f4d763a65113b985f5f3beb1",
+      "bytes": 6922
+    }
+  ],
+  "policy": {
+    "role": "omo-native-qa-executor",
+    "baseTools": [
+      "read",
+      "find",
+      "grep",
+      "ls",
+      "bash",
+      "write",
+      "lsp_diagnostics",
+      "lsp_goto_definition",
+      "lsp_find_references",
+      "lsp_symbols"
+    ],
+    "additionalTools": [
+      "monitor",
+      "kill_bash"
+    ],
+    "oldTaskId": "st_01a1ca43",
+    "oldSessionId": "01a1ca43-34a1-780e-b22a-cf8f4795e58e"
+  },
+  "management": {
+    "status": "APPLIED_TO_AUTHORIZED_MANAGEMENT_FILES",
+    "files": [
+      {
+        "name": "check-patches.mjs",
+        "path": "C:/Users/USER/orca/projects/piomo-orchestration-source/custom-layer/check-patches.mjs",
+        "bytes": 63827,
+        "sha256": "0f02e837b29c25ee311abbe435c3a86cf39de0c8a8eea5ebb0e00e6d07cee6b4"
+      },
+      {
+        "name": "PATCHES.md",
+        "path": "C:/Users/USER/orca/projects/piomo-orchestration-source/custom-layer/PATCHES.md",
+        "bytes": 32822,
+        "sha256": "9ceb8b9752f466aedc80abb8de9c8a813a0f4893c8191749d1a2d2085eb8512e"
+      },
+      {
+        "name": "UPDATE-RULES.ko.md",
+        "path": "C:/Users/USER/orca/projects/piomo-orchestration-source/custom-layer/UPDATE-RULES.ko.md",
+        "bytes": 19021,
+        "sha256": "e34a2ec3ff2112d3966d6f1db72296f06cc4f6c76a1a95a6b26122a872b067bc"
+      }
+    ]
+  },
+  "gates": {
+    "G1": "1294_CANDIDATE_ONLY",
+    "G2": "CLOSED",
+    "G3": "CLOSED",
+    "G4": "CLOSED",
+    "G5": "CLOSED"
+  },
+  "requalification": {
+    "authority": 1345,
+    "status": "ISOLATED_STRING_CANDIDATE_ONLY",
+    "managementCustody": 1340,
+    "qualificationNotPromoted": false,
+    "HAFixReviewSha": "1490d8962b6270ccb00cc932662ba902b2f21ae4a597e375508e089061904f87",
+    "promotionAuthority": 1347,
+    "G1_FULL_G2": "NOT_ACCEPTED"
+  }
+}

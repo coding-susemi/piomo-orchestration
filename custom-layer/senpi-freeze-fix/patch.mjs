@@ -29,6 +29,7 @@ const NEW_SUFFIX = ".freeze-fix.new";
 const FILE_COMMAND_PATHS =
   "dist/core/extensions/builtin/moved-path-guard/command-paths.js";
 const FILE_FILESYSTEM_POLICY = "dist/core/tools/filesystem-policy.js";
+const FILE_MACHINE_OPS_POLICY = "vendor/senpi-machine-ops/policy/filesystem.js";
 const FILE_SESSION_WORKER = "dist/bundle/chunks/session-worker.js";
 
 /**
@@ -37,6 +38,19 @@ const FILE_SESSION_WORKER = "dist/bundle/chunks/session-worker.js";
  * 2026.10.19 entry is the original byte-exact anchor set and must not change.
  */
 const BUNDLE_SHAPES = {
+  "2026.11.10-2": {
+    chunk: "dist/bundle/chunks/chunk-YCPURLPU.js",
+    chunkShape: {
+      match: "match", path: "path20", segment: "segment2", anchored: "anchored",
+      resolve: "resolve6", canonical: "canonicalPath2", absolute: "absolutePath",
+      realpath: "realpathWithoutOpenStrict2",
+    },
+    workerShape: {
+      match: "match4", path: "path35", segment: "segment2", anchored: "anchored2",
+      resolve: "resolve30", canonical: "canonicalPath4", absolute: "absolutePath2",
+      realpath: "realpathWithoutOpenStrict2",
+    },
+  },
   "2026.10.19": {
     chunk: "dist/bundle/chunks/chunk-35M5MVUZ.js",
     chunkShape: {
@@ -115,15 +129,66 @@ const BUNDLE_SHAPES = {
       absolute: "absolutePath2",
     },
   },
+  "2026.11.2-3": {
+    chunk: "dist/bundle/chunks/chunk-ZSVWKOAJ.js",
+    chunkShape: {
+      match: "match",
+      path: "path16",
+      segment: "segment",
+      anchored: "anchored",
+      resolve: "resolve8",
+      canonical: "canonicalPath2",
+      absolute: "absolutePath",
+    },
+    workerShape: {
+      match: "match3",
+      path: "path33",
+      segment: "segment2",
+      anchored: "anchored2",
+      resolve: "resolve31",
+      canonical: "canonicalPath4",
+      absolute: "absolutePath2",
+    },
+  },
+  "2026.11.19-5": {
+    chunk: "dist/bundle/chunks/chunk-TKWH62JR.js",
+    chunkShape: {
+      match: "match",
+      path: "path20",
+      segment: "segment2",
+      anchored: "anchored",
+      resolve: "resolve7",
+      canonical: "canonicalPath2",
+      absolute: "absolutePath",
+      realpath: "realpathWithoutOpenStrict2",
+    },
+    workerShape: {
+      match: "match4",
+      path: "path35",
+      segment: "segment2",
+      anchored: "anchored3",
+      resolve: "resolve33",
+      canonical: "canonicalPath4",
+      absolute: "absolutePath2",
+      realpath: "realpathWithoutOpenStrict2",
+    },
+  },
 };
 
 export const KNOWN_VERSIONS = Object.keys(BUNDLE_SHAPES);
-const NEWEST_VERSION = "2026.10.25-2";
+const NEWEST_VERSION = "2026.11.19-5";
+
+/** Releases whose canonicalizeFilesystemPath lives in the vendor machine-ops package. */
+const MACHINE_OPS_VERSIONS = new Set(["2026.11.10-2", "2026.11.19-5"]);
+
+function policyFileFor(version) {
+  return MACHINE_OPS_VERSIONS.has(version) ? FILE_MACHINE_OPS_POLICY : FILE_FILESYSTEM_POLICY;
+}
 
 /** The four files a version targets; an unknown version is shown the newest shape. */
 export function filesFor(version = NEWEST_VERSION) {
   const shape = BUNDLE_SHAPES[version] ?? BUNDLE_SHAPES[NEWEST_VERSION];
-  return [FILE_COMMAND_PATHS, FILE_FILESYSTEM_POLICY, shape.chunk, FILE_SESSION_WORKER];
+  return [FILE_COMMAND_PATHS, policyFileFor(version), shape.chunk, FILE_SESSION_WORKER];
 }
 
 function sha256(buffer) {
@@ -201,10 +266,10 @@ function bundleTarget(file, shape, predicate) {
       },
       {
         name: "canonicalizeFilesystemPath",
-        anchor: `async function canonicalizeFilesystemPath(filePath){let ${shape.absolute ?? "absolutePath"}=${shape.resolve}(filePath),${shape.canonical}=await withResolutionDeadline(canonicalizeByOpening(${shape.absolute ?? "absolutePath"}));return ${shape.canonical}!==RESOLUTION_TIMED_OUT?${shape.canonical}:realpathWithoutOpenStrict(${shape.absolute ?? "absolutePath"})}`,
+        anchor: `async function canonicalizeFilesystemPath(filePath){let ${shape.absolute ?? "absolutePath"}=${shape.resolve}(filePath),${shape.canonical}=await withResolutionDeadline(canonicalizeByOpening(${shape.absolute ?? "absolutePath"}));return ${shape.canonical}!==RESOLUTION_TIMED_OUT?${shape.canonical}:${shape.realpath ?? "realpathWithoutOpenStrict"}(${shape.absolute ?? "absolutePath"})}`,
         replacement: lines(
           predicate,
-          `async function canonicalizeFilesystemPath(filePath){let ${shape.absolute ?? "absolutePath"}=${shape.resolve}(filePath),${shape.canonical}=await withResolutionDeadline(canonicalizeByOpening(${shape.absolute ?? "absolutePath"}));if(${shape.canonical}!==RESOLUTION_TIMED_OUT)return ${shape.canonical};if(omoFreezeFixUncTimeout(${shape.absolute ?? "absolutePath"}))throw Object.assign(new Error("ETIMEDOUT: UNC path did not resolve within the deadline"),{code:"ETIMEDOUT",path:${shape.absolute ?? "absolutePath"},omoFreezeFix:!0});return realpathWithoutOpenStrict(${shape.absolute ?? "absolutePath"})}`
+          `async function canonicalizeFilesystemPath(filePath){let ${shape.absolute ?? "absolutePath"}=${shape.resolve}(filePath),${shape.canonical}=await withResolutionDeadline(canonicalizeByOpening(${shape.absolute ?? "absolutePath"}));if(${shape.canonical}!==RESOLUTION_TIMED_OUT)return ${shape.canonical};if(omoFreezeFixUncTimeout(${shape.absolute ?? "absolutePath"}))throw Object.assign(new Error("ETIMEDOUT: UNC path did not resolve within the deadline"),{code:"ETIMEDOUT",path:${shape.absolute ?? "absolutePath"},omoFreezeFix:!0});return ${shape.realpath ?? "realpathWithoutOpenStrict"}(${shape.absolute ?? "absolutePath"})}`
         ),
       },
     ],
@@ -245,7 +310,7 @@ async function buildTargets(version = NEWEST_VERSION) {
       ],
     },
     {
-      file: FILE_FILESYSTEM_POLICY,
+      file: policyFileFor(version),
       edits: [
         {
           name: "canonicalizeFilesystemPath",

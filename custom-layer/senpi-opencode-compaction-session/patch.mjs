@@ -20,8 +20,8 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BACKUP_SUFFIX = ".opencode-session.bak";
 const NEW_SUFFIX = ".opencode-session.new";
-export const SUPPORTED_VERSIONS = ["2026.10.19", "2026.10.19-2", "2026.10.21-3", "2026.10.25-2"];
-const DEFAULT_VERSION = "2026.10.25-2";
+export const SUPPORTED_VERSIONS = ["2026.10.19", "2026.10.19-2", "2026.10.21-3", "2026.10.25-2", "2026.11.2-3", "2026.11.10-2", "2026.11.19-5"];
+const DEFAULT_VERSION = "2026.11.19-5";
 
 const CORE_FILE = "dist/core/extensions/builtin/compaction/speculative-summary.js";
 const CHUNK_DIR = "dist/bundle/chunks";

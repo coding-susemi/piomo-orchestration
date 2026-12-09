@@ -18,6 +18,7 @@ import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { filesFor } from "./patch.mjs";
 
 const COMMAND_PATHS =
   "core/extensions/builtin/moved-path-guard/command-paths.js";
@@ -89,7 +90,11 @@ async function probe(senpiRoot, fromBackups) {
   const copyRoot = join(tempRoot, "dist");
   try {
     await cp(join(senpiRoot, "dist"), copyRoot, { recursive: true });
-    const overlaid = fromBackups ? await overlayBackups(copyRoot) : 0;
+    const version = JSON.parse(await readFile(join(senpiRoot, "package.json"), "utf8")).version;
+    const policyFile = filesFor(version)[1];
+    if (policyFile.startsWith("vendor/"))
+      await cp(join(senpiRoot, "vendor"), join(tempRoot, "vendor"), { recursive: true });
+    const overlaid = fromBackups ? await overlayBackups(tempRoot) : 0;
 
     const commandPathsModule = await import(
       pathToFileURL(join(copyRoot, COMMAND_PATHS)).href
@@ -101,7 +106,7 @@ async function probe(senpiRoot, fromBackups) {
       ? "present"
       : "absent";
 
-    const policyText = await readFile(join(copyRoot, FILESYSTEM_POLICY), "utf8");
+    const policyText = await readFile(join(tempRoot, policyFile), "utf8");
     const body = extractFunctionBody(policyText, "canonicalizeFilesystemPath");
     let syncWalkerFallback;
     if (body === undefined) syncWalkerFallback = "unrecognized";

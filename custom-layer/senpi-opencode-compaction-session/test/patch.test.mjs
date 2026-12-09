@@ -48,7 +48,7 @@ function run(root, mode) {
   return { status: result.status, payload: idx !== -1 ? JSON.parse(line.slice(idx + prefix.length)) : null };
 }
 
-for (const version of ["2026.10.21-3", "2026.10.25-2"]) {
+for (const version of ["2026.10.21-3", "2026.10.25-2", "2026.11.19-5"]) {
   test(`check reports pristine, apply patches files, second apply is no-op [${version}]`, () => {
     const root = fixture({ version });
     try {

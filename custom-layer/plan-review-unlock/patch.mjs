@@ -5,9 +5,11 @@ import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const VERSION = "5.1.48";
+export const VERSION = "5.1.69";
 // 5.1.38 stays supported so the same script can check or remove the delta on a rolled-back install.
-export const SUPPORTED_VERSIONS = Object.freeze(["5.1.38", "5.1.40", "5.1.44", VERSION]);
+// 5.1.81 keeps the same two anchors: the 5.1.81 cutover composed this delta with the
+// coordination adapter into plugin/extensions/omo-task.js, verified by the overlay gate.
+export const SUPPORTED_VERSIONS = Object.freeze(["5.1.38", "5.1.40", "5.1.44", "5.1.48", "5.1.60", VERSION, "5.1.81"]);
 export const FILES = ["plugin/extensions/omo-task.js"];
 export const EDITS = ["plan-consultant", "plan-reviewer"].map((name) => ({
   name,

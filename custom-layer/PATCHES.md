@@ -154,7 +154,7 @@ checker now expects; older hashes in the rows above are historical receipts.
 | hydrogen-summary-tools | same three files as patched; the two bundle files declare the freeze-fix-layered baselines 35a01139 / ada7ffb6 because freeze-fix patches the same copies; probe bounded at 15 s |
 | antigravity-hydrogen-tool-catalog | OpenCodex 2.100.6 baseline 056869c9, applied `google.ts` ff42b72b; behavioral probe 2/2 pass |
 | task-no-fallback-pkg | Luna-only guard updated to `5ae29497` (`gpt-6.2-sol:high` & `medium` backup allowlist + `stripRecordFallback` reasoning-effort fix, 2026-11-30) |
-| stable-500-launcher | `omo.cmd` e5441626, canonical entry `entry-prc-r1.mjs` 2e9a1dd7 at `staging/memory-rollback-5.1.81-prc-r2/`, gate b9c2f4f3, manifest 1e2d4b3d (harness v1.1; binds ulw-plan skill files; checker binds PRC modules; R27 capture stays historical; resealed 2026-12-08 for the PRC pending-call/depth fix and the ulw-plan round-limit note) |
+| stable-500-launcher | `omo.cmd` db3ffc79, canonical entry `entry-prc-r1.mjs` 88593934 at `staging/memory-rollback-5.1.81-prc-r2/`, gate b9c2f4f3, manifest 28ef4270 (harness v1.1; binds ulw-plan skill files; checker binds PRC modules and now `state.mjs`; R27 capture stays historical; resealed 2026-12-08 for the PRC pending-call/depth, cross-project task-id collision, INCONCLUSIVE owner-resume, second-stop manual resume and multi-chunk child-read evidence fixes and the ulw-plan round-limit note) |
 
 Evidence for every row: `.omo/evidence/post-upgrade-recovery-20261123/`
 (`PREIMAGE.json`, `actions.jsonl`, `check-*.txt`).

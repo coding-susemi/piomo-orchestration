@@ -1,49 +1,131 @@
 {
   "revision": "memory-rollback-r1",
-  "omo": "5.1.48",
-  "senpi": "2026.10.25-2",
+  "omo": "5.1.81",
+  "senpi": "2026.11.19-5",
+  "generatedAt": "2026-11-23T01:04:42.745Z",
   "upstream": {
     "repository": "code-yeongyu/oh-my-openagent",
     "pull": 10000,
-    "head": "4bec605458f7466eff0fae740db0d40c3486510c",
-    "base": "c2c258d6ea7284b3aeae052fbcee3a5231e0793e"
+    "memoryDeltaSource": "piomo-memory-rollback-5.1.60",
+    "adaptation": "Todo 3 native scenarios + Todo 6 5.1.81 rebase"
   },
   "bundles": [
     {
       "name": "omo.js",
-      "beforeSha256": "56824d1cd5c625616dcde59c8e29cdb58064a7d46c88d41bba5387a6e6bc0e66",
-      "afterSha256": "44849d96bad24b916a0f65632f3427420838a699ba0a66b1d049a47b40f62b55",
-      "upstreamSourceFingerprint": "lODAWsv7wwzVtiyIrooplJ9ug4loNxRLa8XjH3iDG1Y",
-      "bodyDigest": "a0EGcMgyfnRM-6CVHtrYS1uMicU0_FTO0eucEZ5uoEY"
+      "beforeSha256": "4a685b45aea207760d9ee3e2ff668a3d39b3d29372ea76615ed4f5ae5d2305e5",
+      "afterSha256": "37022d7f3363e8661e498176d43e6aef71994746f8aaac850482d3b0b69b1ea5",
+      "upstreamSourceFingerprint": "BQi-lwg39jNj3UEEGMrjvDf1njCwWg4qJJsNRToAcQs",
+      "bodyDigest": "KzcuBg_Y00bE2v8fPNguGDVq8rEXqglSo3w48LQWmFw",
+      "memoryAfterSha256": "e1c2c1d4c04e6d0a9f9cec69ba6e462626eb09a5b2e862aaabb61239235f0d98"
     },
     {
       "name": "omo-memory-memfs.js",
-      "beforeSha256": "76e0704451a39c985dd5e6d78ddc12d84cea1e14c8f14ec1a5b3020ed047e13a",
-      "afterSha256": "1ea49d9760562821858566aa6efe710882836612659796580b92c6a7b12ff84f",
-      "upstreamSourceFingerprint": "eGZf8-_a7g8ywYLcDhVZ0uAxKpWlc5avMhrlCvV4Ppo",
-      "bodyDigest": "hQZqoFCOgXVOWOf8LcfnxaOG2ogi0ECcDY3IG3X1O08"
+      "beforeSha256": "cf5819257188edfff3c22d88721a7e89705b2fc48232871eab8af58035a9f8b4",
+      "afterSha256": "7be447bbd8c1b541438964f4c4c6cd78eaee69e75c4bed37b2d132f1885fa28e",
+      "upstreamSourceFingerprint": "o9jP-x1vfV0F1TwB0M64HFeHgoDWpz-Y6NW7uvxXI8o",
+      "bodyDigest": "4WTpfn6jz383H9clSniCJNEfacLR96ZUejTzcYzJ_kE"
     },
     {
       "name": "omo-memory-doctor.js",
-      "beforeSha256": "e9a1c6e210e63fb4d5caa5a0f2528d7f090482e143fecf11d2ec68ef929fd753",
-      "afterSha256": "cf94286273bd0585b16cf62d134216297bd67340375f3c1f88add9949a0f1e45",
-      "upstreamSourceFingerprint": "EM-OTBUy1PWQtGHaSloiyil2OMHRxPdZk_cCDXjKo9k",
-      "bodyDigest": "FAcYs_u-TempVeu8AO-fiC63dhgoK5WzP4RCaEnlvnE"
+      "beforeSha256": "5f999ee2ace4b4bb23c4803267e0f550b02ae9cbf2249bec2b18af6e005e801c",
+      "afterSha256": "aba965e9f8c8a9b5b3ffdff9b63d2ecb4b749c155c4f1fddd2df692b7884f17c",
+      "upstreamSourceFingerprint": "JBN3VHvyT2QjD08R3s9-rXi5BIdkizxjkuS0aky-kqQ",
+      "bodyDigest": "pS-_hAmerh7PH20UOknedKVICv-qDZeu_K-9tVlKDU4"
+    }
+  ],
+  "composed": [
+    {
+      "name": "omo.js",
+      "beforeSha256": "4a685b45aea207760d9ee3e2ff668a3d39b3d29372ea76615ed4f5ae5d2305e5",
+      "afterSha256": "37022d7f3363e8661e498176d43e6aef71994746f8aaac850482d3b0b69b1ea5"
+    },
+    {
+      "name": "omo-computer-use.js",
+      "beforeSha256": "686d5b3e8343b4f6295b4b0249b730cf6e7368c8b54e258e5879d2c9b8d3bede",
+      "afterSha256": "bc502cc69e90f790ce65d4bd3d4516610d368650439d2042448b9691632be091"
+    },
+    {
+      "name": "omo-task.js",
+      "beforeSha256": "20b052ca970054d4357c5923b087dcb8a0440cdf898945087201145958d0424a",
+      "afterSha256": "6d66684e90dfa303bacc098997b42ac6301154bf5060d590e901a39b8e4054e4"
     }
   ],
   "entryFiles": [
     {
       "path": "package.json",
-      "sha256": "03684c81469dde735975eb5bd61315bc72927f9df5f85aa3dbe6731bd2a252aa"
+      "sha256": "4effbd3a4f9231431e6af650433fe47bc4d3b56b28c309de0ea8bdcee59386b0"
     },
     {
       "path": "bin/omo.js",
-      "sha256": "cb68c40e583323c95095d7ab1461e11c34bbf7ed6fbf235af1ded05a99c5f2b5"
+      "sha256": "748ea739df203a92c8a69c421a86c9dd7ab1da2ea19c9874a53edad875bfd27a"
     },
     {
       "path": "bin/lib/launcher.js",
-      "sha256": "bcde75a9ddd9f1f838a2b44bb3dac9b95fec524ba2273c6b3bd2c8891490f1ce"
+      "sha256": "56f7c7d04c4371d8cbae06a72729ec94f2a4f7376d52a8f21abdf1940745cc36"
+    },
+    {
+      "path": "plugin/extensions/omo-computer-use.js",
+      "sha256": "bc502cc69e90f790ce65d4bd3d4516610d368650439d2042448b9691632be091"
+    },
+    {
+      "path": "plugin/extensions/omo-task.js",
+      "sha256": "6d66684e90dfa303bacc098997b42ac6301154bf5060d590e901a39b8e4054e4"
     }
   ],
-  "gateSha256": "cf5bd2bdd951a3b3105447920b7e7a4283737e09a3b85ba4f89378441f1fd35e"
+  "gateSha256": "38d29728050f92870104203ecebece5b93974caa9be191fc327123e85d9108e8",
+  "hotkey": {
+    "disposition": "rebase",
+    "files": {
+      "omo.js": {
+        "beforeSha256": "e1c2c1d4c04e6d0a9f9cec69ba6e462626eb09a5b2e862aaabb61239235f0d98",
+        "afterSha256": "37022d7f3363e8661e498176d43e6aef71994746f8aaac850482d3b0b69b1ea5",
+        "edits": 5,
+        "nodeCheck": true
+      },
+      "omo-computer-use.js": {
+        "beforeSha256": "686d5b3e8343b4f6295b4b0249b730cf6e7368c8b54e258e5879d2c9b8d3bede",
+        "afterSha256": "bc502cc69e90f790ce65d4bd3d4516610d368650439d2042448b9691632be091",
+        "edits": 5,
+        "nodeCheck": true
+      }
+    },
+    "inverseNormalization": {
+      "omo.js": {
+        "normalizedTo": "e1c2c1d4c04e6d0a9f9cec69ba6e462626eb09a5b2e862aaabb61239235f0d98",
+        "mapsBackToMemoryOverlay": true
+      },
+      "omo-computer-use.js": {
+        "normalizedTo": "686d5b3e8343b4f6295b4b0249b730cf6e7368c8b54e258e5879d2c9b8d3bede",
+        "mapsBackToMemoryOverlay": true
+      }
+    }
+  },
+  "coordination": {
+    "baselineSha256": "20b052ca970054d4357c5923b087dcb8a0440cdf898945087201145958d0424a",
+    "adapterSha256": "2d7cd1e8880a18d8990628682eb5b44cea558498356e638da60b9bd456ee31cc",
+    "anchors": 11,
+    "order": [
+      "stock-5.1.81",
+      "coordination-adapters",
+      "plan-review-unlock"
+    ],
+    "unapplied": [
+      "task-owned-work-reclaim-guard",
+      "f3-process-policy-direct-wake",
+      "task-publication-boundary-trace"
+    ]
+  },
+  "planReviewUnlock": {
+    "beforeVerdict": "defect-present",
+    "afterVerdict": "defect-absent",
+    "supportedVersions": [
+      "5.1.38",
+      "5.1.40",
+      "5.1.44",
+      "5.1.48",
+      "5.1.60",
+      "5.1.69",
+      "5.1.81"
+    ]
+  }
 }

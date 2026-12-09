@@ -31,19 +31,22 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const SUPPORTED_VERSIONS = ["2026.10.19", "2026.10.19-2", "2026.10.21-3", "2026.10.25-2"];
+export const SUPPORTED_VERSIONS = ["2026.10.19", "2026.10.19-2", "2026.10.21-3", "2026.10.25-2", "2026.11.2-3", "2026.11.10-2", "2026.11.19-5"];
 export const MARKER = "omoStreamHashLeakFix";
 const BACKUP_SUFFIX = ".leak-fix.bak";
 const NEW_SUFFIX = ".leak-fix.new";
 
 /** The bundle chunk is renamed between releases; each version maps to its own. */
 export const FILE_CHUNKS = {
+  "2026.11.19-5": "dist/bundle/chunks/chunk-TKWH62JR.js",
+  "2026.11.10-2": "dist/bundle/chunks/chunk-YCPURLPU.js",
   "2026.10.19": "dist/bundle/chunks/chunk-35M5MVUZ.js",
   "2026.10.19-2": "dist/bundle/chunks/chunk-F4ZU4RBE.js",
   "2026.10.21-3": "dist/bundle/chunks/chunk-BLWWTQZO.js",
   "2026.10.25-2": "dist/bundle/chunks/chunk-J2U5VDG7.js",
+  "2026.11.2-3": "dist/bundle/chunks/chunk-ZSVWKOAJ.js",
 };
-const NEWEST_VERSION = "2026.10.25-2";
+const NEWEST_VERSION = "2026.11.19-5";
 export const FILE_CHUNK = FILE_CHUNKS["2026.10.19"];
 export const FILE_SESSION_WORKER = "dist/bundle/chunks/session-worker.js";
 export const FILE_BOUNDARY =
@@ -64,13 +67,13 @@ export function countOccurrences(text, needle) {
   }
 }
 
-function bundleEdits(key, modelArg, version) {
-  if (version === "2026.10.25-2") {
+function bundleEdits(key, modelArg, version, messageArg = "message") {
+  if (version === "2026.10.25-2" || version === "2026.11.2-3" || version === "2026.11.10-2" || version === "2026.11.19-5") {
     return [
       {
         name: "captureProviderFinal",
-        anchor: `captureProviderFinal(${key},message){let projection=semanticProjection(message);this.providerFinalByKey.set(${key},{hash:sessionSyncDigest(projection),projection:snapshotProjection(projection)})}`,
-        replacement: `captureProviderFinal(${key},message){/*${MARKER}*/let projection=semanticProjection(message);this.providerFinalByKey.set(${key},snapshotProjection(projection))}`,
+        anchor: `captureProviderFinal(${key},${messageArg}){let projection=semanticProjection(${messageArg});this.providerFinalByKey.set(${key},{hash:sessionSyncDigest(projection),projection:snapshotProjection(projection)})}`,
+        replacement: `captureProviderFinal(${key},${messageArg}){/*${MARKER}*/let projection=semanticProjection(${messageArg});this.providerFinalByKey.set(${key},snapshotProjection(projection))}`,
       },
       {
         name: "commit",
@@ -94,7 +97,7 @@ function bundleEdits(key, modelArg, version) {
 }
 
 function boundaryEdits(version) {
-  if (version === "2026.10.25-2") {
+  if (version === "2026.10.25-2" || version === "2026.11.2-3" || version === "2026.11.10-2" || version === "2026.11.19-5") {
     return [
       {
         name: "captureProviderFinal",
@@ -168,9 +171,10 @@ export const TARGETS = targetsFor("2026.10.19");
 export function targetsFor(version) {
   const v = version ?? NEWEST_VERSION;
   const chunk = FILE_CHUNKS[v] ?? FILE_CHUNKS[NEWEST_VERSION];
+  const workerMessage = v === "2026.11.19-5" ? "message2" : "message";
   return [
     { file: chunk, edits: bundleEdits("key", "modelId", v) },
-    { file: FILE_SESSION_WORKER, edits: bundleEdits("key2", "modelId2", v) },
+    { file: FILE_SESSION_WORKER, edits: bundleEdits("key2", "modelId2", v, workerMessage) },
     { file: FILE_BOUNDARY, edits: boundaryEdits(v) },
   ];
 }

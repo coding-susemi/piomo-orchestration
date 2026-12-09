@@ -1,0 +1,22 @@
+{
+  "runtime": "48fad659dbf98bcd-4d63ae59570c",
+  "files": {
+    "dist/core/extensions/builtin/compaction/speculative-summary.js": "e19a63c492bd5f65c3cb63b0a4a4420bae97b0bbf26c677d78bac7043b1e526a",
+    "dist/bundle/chunks/chunk-YCPURLPU.js": "4f4498a13b582692c927571554760566e55223c1a2514659055ed51426ac772e",
+    "dist/bundle/chunks/session-worker.js": "556888e47b1ece4ed1e2aca8c080e04d87026fbc416c292a2d372254b8a6d86c"
+  },
+  "versions": {
+    "2026.11.19-5": {
+      "files": {
+        "dist/core/extensions/builtin/compaction/speculative-summary.js": "e19a63c492bd5f65c3cb63b0a4a4420bae97b0bbf26c677d78bac7043b1e526a",
+        "dist/bundle/chunks/chunk-TKWH62JR.js": "68dd983736ba5dac9eedd00a3d70d44da78f0492eeec6c494d8dfe87ffeb7601",
+        "dist/bundle/chunks/session-worker.js": "52ba06a99b39235ebdce8d20849c489f42147a625f03cddf5724771214a18a3d"
+      },
+      "layered": {
+        "dist/bundle/chunks/chunk-TKWH62JR.js": ["35a0113934d91298684b106b0446b287943ac8a6ff95f5c84d9a4b9b3f0407c2"],
+        "dist/bundle/chunks/session-worker.js": ["ada7ffb6633152ef2553c437f01aaefc092354f782962897618e0b01631cbdc6"]
+      },
+      "layeredNote": "2026-11-23: senpi-freeze-fix 2026.11.19-5 patches the same chunk-TKWH62JR.js and session-worker.js; these are the verified inverse-hydrogen baselines with that peer set applied."
+    }
+  }
+}

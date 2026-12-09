@@ -44,6 +44,45 @@
 
 ## 3. 행별 규칙
 
+### luna-native-fallback-20261116
+
+`task-no-fallback-pkg`의 현재 보존 소스와 설치 핀은 지정된 Luna low만 허용한 후보를 가리킨다.
+이전 blanket-block 원본은 이 델타의 `original.js`에 보존한다. 업데이트 때 원본 신원과
+`patch.mjs --check`를 확인하고 새 미수정 guard에 기존 지정 보존·다른 모델 차단 프로브를 적용한다.
+공식 원본이 모두 통과하면 은퇴하며, 해시가 다르면 재도출한다. 다른 패치 핀은 바꾸지 않는다.
+실제 모델 실행 영수증은 이미 수용됐으며 소스 보존 후속조치에서 반복하지 않는다.
+
+### antigravity-hydrogen-tool-catalog
+
+OpenCodex의 Hydrogen CCA 요청에 자동 추가되는 선택적 tool-catalog 지침만 제외한다.
+사용자 지침·메시지·실제 도구 선언·인증·모델·추론·안전 설정은 유지한다.
+`patch.mjs --ocx-root <root> --check`와 원장 설치 해시를 확인한다.
+업데이트된 공식 원본의 실제 Hydrogen 도구 실행이 성공하면 은퇴한다.
+실패하고 원본이 달라졌으면 새 해시·앵커를 도출한다. 알 수 없는 파일에 자동 적용하지 않는다.
+정상 재시작은 정확한 PID와 공식 drain 경로를 사용하고 실제 도구 결과로 로드를 검증한다.
+2026-11-16 원본 백업은 `.bak-piomo-hydrogen-tool-catalog`이며 관리형 소스는 이 저장소에서 보존한다.
+공개 재현 검사는 개인 경로 대신 `OPENCODEX_ROOT`로 검사할 패키지 루트를 받는다.
+
+### hydrogen-summary-tools
+
+정확한 요약 요청 경계에서 확인된 Hydrogen 모델의 불필요한 실행 도구 선언만 제외한다.
+native tool call/result, 일반 실행 도구, 다른 모델, 추론·인증·폴백·정식 수용 검사는 그대로 둔다.
+SDK와 실제 bundle·session-worker 사본을 함께 검사하고 pins.json 전체 기준 해시가 다르면 재도출한다.
+관리 마커 없는 공식 사본 전부가 행동 프로브를 통과할 때만 은퇴한다. anchor 부재는 근거가 아니다.
+디스크 적용, 실제 코드 로드, 공식 자동 또는 /compact 수용을 구분한다.
+기존 game/host를 강제 종료하지 않는다. 소유 중인 작성창의 안전한 공식 로드 경계를 확인한다.
+
+### permission-readiness
+
+비동기 경로 신원 확인 후 등록되는 권한 요청을 caller가 기다리지 않아 승인창이 생략되는 결함이다.
+프리셋·허용·거절을 바꾸지 않고 기존 permission_asked 이벤트 또는 결정 완료를 기다린다.
+SDK와 두 bundle사본은 함께 검사한다. 인접 .bak-permission-readiness는 원본 보존 자료다.
+업데이트 때 공식 미수정 SDK에 readiness.test.mjs를 PERMISSION_BASELINE=1로 실행한다.
+공식본이 비동기 승인창·무UI거절·명시허용·명시거절을 모두 통과하면 은퇴한다.
+결함이 남고 정확 anchor가 맞으면 재적용하며, anchor가 다르면 새 버전에 맞춰 도출한다.
+기존 프로세스는 옛 클로저를 유지하므로 파일 일치만으로 실사용 복구를 주장하지 않는다.
+기존 결과 보존 후 재시작하고 새 자식의 첫 native 파일도구 반환을 확인한다.
+
 ### task-owned-work-reclaim-guard (격리 후보만 등록)
 
 현재 미설치·미활성화·미커밋 후보다. 등록 행을 live 적용으로 읽지 않는다.
@@ -101,6 +140,11 @@ fixture 검증·등록 완료·디스크 적용·새 process 로드·실제 runt
 - 2026-10-18: 5.1.35에서 같은 절차(2·4·5·6·7) 수행 — generation `memory-rollback-5.1.35-r1`, wrapper R20,
   격리 baseline/patched PASS, 기동 프로브 2종 PASS, 커스텀 804파일 해시 보존.
   영수증 `C:/Users/USER/.omo-stable-500/staging/upgrade-5.1.35/WORKING.md` + `install/CUTOVER.json`.
+- 2026-11-23: 5.1.81 업데이트 뒤 절차 수행 — generation `memory-rollback-5.1.81-r1`, wrapper R27.
+  새 번들에서 같은 네 지점(`--literal-pathspecs`·catch 순서)을 재도출해 gate·manifest를 재봉인했고,
+  검사기 기대값을 5.1.81 실제 바이트로 갱신했다. 역할 백업 런처는 `home/.dori/role-backup-5181`으로
+  새로 고정해 프리로드의 엔진 버전 단언도 2026.11.19-5로 맞췄다. 영수증은
+  `C:/Users/USER/orca/projects/기타 작업/.omo/evidence/post-upgrade-recovery-20261123/`.
 - 최초 설치·복구 기록: `C:/Users/USER/orca/projects/piomo-memory-rollback/MAINTENANCE.md`(5.1.34;
   `evidence/installation.json`, `evidence/FINAL-REPORT.md`), `C:/Users/USER/orca/projects/piomo-memory-rollback-5.1.35/MAINTENANCE.md`.
 
@@ -182,6 +226,26 @@ senpi 패치는 설치본뿐 아니라 모든 runtime snapshot에 적용돼야 �
 
 ### task-no-fallback-pkg, early-compaction
 
+2026-11-05 소유자 재확인: 자동 모델 폴백은 비용 보호를 위해 OFF다.
+`agent/settings.json`의 `retry.modelFallback`은 `false`를 유지한다.
+`"*": []`만으로는 Senpi의 기본 모델별 체인이 꺼지지 않는다.
+`architect`, `plan-consultant`, `ouroboros`는 Senpi `retry.fallbackChains`의 지원 키가 아니다.
+다른 제품인 oh-my-pi의 역할 기반 예시를 Senpi에 옮기지 않는다.
+
+업데이트·폴백 설정 변경 때 다음 무과금 검사를 실행하고 영수증에 남긴다.
+
+```text
+node "C:/Users/USER/orca/projects/기타 작업/.omo/research/fallback-warning-repair-20261105/probe.mjs" live
+```
+
+이 검사는 실제 설치 설정의 OFF, 경고 0개, 모델 전환 차단, 실제 로더의 확장 로드,
+task 별도 엔진과 기록의 폴백 차단, 동일 모델 재시도 보존을 확인한다.
+`live.probe.json`의 `passed:true`와 종료 코드 0을 함께 확인한다.
+설치 루트나 엔진 API가 달라져 실패하면 후보를 새 계약으로 재검증한다.
+실패를 통과시키려고 모델 폴백을 켜거나 경고를 숨기지 않는다.
+역할별 원래 모델 배정은 별도로 보존하고, 이미 실행 중인 창에 반영됐다고 단정하지 않는다.
+이는 수동 업데이트 검사이며 설정 자동 복원·예약 감시를 추가하지 않는다.
+
 원장의 은퇴 조건을 따른다. early-compaction은 새 senpi 버전에서 `scripts/mod.mjs`의 자격 확인을
 다시 통과해야 유지한다.
 
@@ -214,3 +278,13 @@ omo-check 스킬은 작업공간 사본을 실행한다. 저장소 사본은 경
   프로필은 역사 기록만으로 자동 복원하지 않는다. 현재 파일·연결·사용자 선택이 있을 때만 관리 대상으로 삼는다.
 - pr-watch는 이 원장 전체를 검사하는 스크립트가 아니다. 원장 검사는 `check-patches.mjs --strict`가 한다.
   새 상시 감시·예약·자동 설치는 없다.
+
+## Existing entries: registration-only proposal (night 2026-11-11)
+
+- design-workflow: keep the four source/install mappings in pinned READONLY-1305 evidence; WORKFLOW final lead intake is 024b72ee, not historical f0a6e052. Preserve attribution. No copy, install or reload is authorized.
+- dori-main-session: preserve existing settings.extensions[1] and 2e079cde disk pin; distinguish D1 placement from settings ownership. D1 post FAIL and current custody UNKNOWN remain. No restart or voice operation is authorized.
+- Explicit discovery rows do not imply operational acceptance. Preserve existing rows, failures and strict exit1/3 semantics. F3 qualification against an accepted new baseline is separate; historical exit1 must never be relabelled.
+
+## F3 process policy candidate (G1 only)
+
+`f3-process-policy-direct-wake` is not deployed. Preserve its exact inverse before older managed normalization; never change existing baseline constants. Keep candidate strict PASS separate from full global incomplete/exit3. New failures, changed neighbors or unknown evidence BLOCK. Reapply only exact qualified original; drift requires rederive. Retire only official source without our delta with the complete behavior/negative matrix and independent review. G2/G3/G4/G5 remain separately gated.

@@ -62,8 +62,12 @@ test("the imported predicate is the text the patcher embeds", async () => {
   const expectedSource = PREDICATE_TEXT.replace(/^export /m, "").trim();
   for (const version of KNOWN_VERSIONS) {
     const targets = await buildTargets(version);
+    // 2026.11.10-2 and 2026.11.19-5 moved the canonicalizer into the vendor
+    // machine-ops package, so identify the policy target by its edit, not its path.
     const policy = targets.find((target) =>
-      target.file.endsWith("dist/core/tools/filesystem-policy.js")
+      target.edits.some((edit) =>
+        edit.name === "canonicalizeFilesystemPath" && edit.replacement.includes(expectedSource)
+      )
     );
     assert.ok(policy, `filesystem-policy target is missing for ${version}`);
     assert.ok(

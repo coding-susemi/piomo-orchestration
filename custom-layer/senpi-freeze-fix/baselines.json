@@ -2,6 +2,46 @@
   "schema": 1,
   "note": "pristine sha256 = extracted upstream tarball bytes; patched sha256 = patch.mjs --apply output on a scratch copy of the same dist. 2026.10.19 is the installed build (its .freeze-fix.bak files supplied the pristine bytes); 2026.10.19-2 comes from senpi-2026.10.19-2.tgz sha256 c9debe5f5a1c7ac20eb0106326e7394bbe580bf239e97b47286eb27d020405f8. Regenerate both with the Update-time procedure in README.md.",
   "versions": {
+    "2026.11.19-5": {
+      "files": {
+        "dist/core/extensions/builtin/moved-path-guard/command-paths.js": {
+          "pristine": "c6c316c5ad68f95332b04dd45df168cb2bbf14ee84d44c5c339a5c40f2b64bdf",
+          "patched": "2fd4233c2d17b12e102fc7fddbf9fee82d0ca81091bb5ba3b50a49209f22b59c"
+        },
+        "vendor/senpi-machine-ops/policy/filesystem.js": {
+          "pristine": "94f16ae26081faf75c34449b6c83c7ee6cdeb74475f27366e8b6e424a3234f13",
+          "patched": "50a107cb35df9cedb3d7ae03f33a51f387fbf04c4775ae76939afa8919e11b7c"
+        },
+        "dist/bundle/chunks/chunk-TKWH62JR.js": {
+          "pristine": "95bcec11f69697d013a27c406d2d5763bae89888f0ae2777e5ea7e4a1e0d9481",
+          "patched": "abbb1212cd567df8094ce2ab1feb4790eb322d84cc7a44df5f1bb9332a72d6fb"
+        },
+        "dist/bundle/chunks/session-worker.js": {
+          "pristine": "ebc4e3c561fdd87ae50c6311882966681065c925d3b930dd0af51c0050f0903f",
+          "patched": "d68ccc114e5f599fc5b26500d6ca99b8728dda72207a593510451573fe5947e5"
+        }
+      }
+    },
+    "2026.11.10-2": {
+      "files": {
+        "dist/core/extensions/builtin/moved-path-guard/command-paths.js": {
+          "pristine": "c6c316c5ad68f95332b04dd45df168cb2bbf14ee84d44c5c339a5c40f2b64bdf",
+          "patched": "2fd4233c2d17b12e102fc7fddbf9fee82d0ca81091bb5ba3b50a49209f22b59c"
+        },
+        "vendor/senpi-machine-ops/policy/filesystem.js": {
+          "pristine": "94f16ae26081faf75c34449b6c83c7ee6cdeb74475f27366e8b6e424a3234f13",
+          "patched": "50a107cb35df9cedb3d7ae03f33a51f387fbf04c4775ae76939afa8919e11b7c"
+        },
+        "dist/bundle/chunks/chunk-YCPURLPU.js": {
+          "pristine": "8efb4252dae60ea5ac5d461b53a4f5026d6b1ffb173f4e2d85c612b4c630fe83",
+          "patched": "bb050ef454e745009616b5ca64c0532cc4192091baa140e2e7f9c617858fa0d4"
+        },
+        "dist/bundle/chunks/session-worker.js": {
+          "pristine": "0bd61710d5abdcfa1d9bb817e86890ee5391cd9f077a522871ff52b23fb2621e",
+          "patched": "6b303609bc92552b3df6da98f0881b251006106ce4db9e359f4c3dab177c839c"
+        }
+      }
+    },
     "2026.10.19": {
       "files": {
         "dist/core/extensions/builtin/moved-path-guard/command-paths.js": {
@@ -79,6 +119,26 @@
         "dist/bundle/chunks/session-worker.js": {
           "pristine": "af640445a02fb8ffbf99b4da3ade57d198c9b60f18850d3404f463d49e2981a3",
           "patched": "ec620ec0e14e25723d587d36068468f27436ccccf977b68e2121259640e89841"
+        }
+      }
+    },
+    "2026.11.2-3": {
+      "files": {
+        "dist/core/extensions/builtin/moved-path-guard/command-paths.js": {
+          "pristine": "c6c316c5ad68f95332b04dd45df168cb2bbf14ee84d44c5c339a5c40f2b64bdf",
+          "patched": "2fd4233c2d17b12e102fc7fddbf9fee82d0ca81091bb5ba3b50a49209f22b59c"
+        },
+        "dist/core/tools/filesystem-policy.js": {
+          "pristine": "d04f4fe3705a3053652bf545f1b7a77062a7bd9e5e1b2d88de3d531d80b42ede",
+          "patched": "d6b9d4134e50524286b571281ed94727109b668b709bae09ac6cd9a6b5670da8"
+        },
+        "dist/bundle/chunks/chunk-ZSVWKOAJ.js": {
+          "pristine": "28e08f37cc86e7a97b1c0242f80d1118bd6408d58a300f4642718af6e8068f5d",
+          "patched": "eedd6b1a71340dd0c5b13cb0a38334f112bcc083e15f34dafce457112b89bdbd"
+        },
+        "dist/bundle/chunks/session-worker.js": {
+          "pristine": "ae14a5d603b1d183e22c2b7c9a376312fbe9f2b1b9eef19f6ed8f96109c8fc1a",
+          "patched": "d949902d88a82ac009403f118cd2104db42a4b93b6b0b02e440abbd1248806f4"
         }
       }
     }

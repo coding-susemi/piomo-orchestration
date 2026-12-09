@@ -19,12 +19,15 @@ import { pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
 
 const CHUNK_BY_VERSION = {
+  "2026.11.19-5": "dist/bundle/chunks/chunk-TKWH62JR.js",
+  "2026.11.10-2": "dist/bundle/chunks/chunk-YCPURLPU.js",
   "2026.10.19": "dist/bundle/chunks/chunk-35M5MVUZ.js",
   "2026.10.19-2": "dist/bundle/chunks/chunk-F4ZU4RBE.js",
   "2026.10.21-3": "dist/bundle/chunks/chunk-BLWWTQZO.js",
   "2026.10.25-2": "dist/bundle/chunks/chunk-J2U5VDG7.js",
+  "2026.11.2-3": "dist/bundle/chunks/chunk-ZSVWKOAJ.js",
 };
-const NEWEST_VERSION = "2026.10.25-2";
+const NEWEST_VERSION = "2026.11.19-5";
 
 function filesFor(version) {
   return [

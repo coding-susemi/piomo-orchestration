@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { patchBundle, PINS, sha256, VERSION, UPSTREAM, PatchRefused } from "./bundle-patch.mjs";
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const SOURCE = "C:/Users/USER/.omo-stable-500/staging/upgrade-5.1.48/pristine-omo-ai";
+export const SOURCE = "C:/Users/USER/orca/projects/기타 작업/.omo/evidence/omo-app-mods-v3/stage-omo-ai-5.1.60/extracted/package";
 export const MODULES = "C:/Users/USER/.bun/install/global/node_modules";
 
 export async function stagePackage(outputRoot) {
