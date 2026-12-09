@@ -13,7 +13,7 @@
 - `lead-submission.mjs` — 리드가 제출한 지적 후보를 영수증·응답 SHA·검토 스냅샷에 결속해 검증하는 경계. 리뷰어 응답의 JSON/불릿은 수납 근거가 아니다.
 - `extension.mjs`/`patch.mjs` — 후보 호스트의 스폰 경계 `Lk`에서 stock 결정 뒤, 최종 반환 전에 `__prcGate`·`__prcHandoff` 관리 델타 주입. `PRC_PROGRESS_ALLOW` 같은 플래그는 없다.
 - `workflow-contract.md` — 유한 기본·중단/재개·승인 요건을 한 번 기록.
-- `probe.mjs`/`boundary.md` — 격리 stock/candidate 재생 러너와 단일/배치/위임/재개 커버리지 맵.
+- `probe.mjs`/`boundary.md` — 격리 stock/candidate 재생 러너와 단일/배치/위임/재개 커버리지 맵. 현재 `probe.mjs`는 2f09ff4에서 삭제된 `test/helpers/host.mjs`를 import하므로 재생 명령은 하네스 복구 전까지 실행되지 않는다.
 
 ## 검증
 
