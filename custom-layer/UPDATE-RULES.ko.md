@@ -288,6 +288,7 @@ omo-check 스킬은 작업공간 사본을 실행한다. 저장소 사본은 경
 ## Existing entries: registration-only proposal (night 2026-11-11)
 
 - design-workflow: keep the four source/install mappings in pinned READONLY-1305 evidence; WORKFLOW final lead intake is 024b72ee, not historical f0a6e052. Preserve attribution. No copy, install or reload is authorized.
+- dori-google: `susemi-dori/integrations/google-direct`가 원본이다. `docs/google-direct.md`에 따라 9개 파일을 함께 유지하고 구글 로그인, 도리 설정, 메시지 기록은 저장소에 복사하지 않는다. 일반 세션은 모델만, 도리 본체만 `dori_reply`를 사용한다. 갱신 뒤 상황판의 Google 직결 목록과 두 번째 요청을 확인한다. 이전 구글 중계 등록이나 `hydrogen-acp.js`는 복원하지 않는다.
 - dori-main-session: preserve existing settings.extensions[1] and 2e079cde disk pin; distinguish D1 placement from settings ownership. D1 post FAIL and current custody UNKNOWN remain. No restart or voice operation is authorized.
 - Explicit discovery rows do not imply operational acceptance. Preserve existing rows, failures and strict exit1/3 semantics. F3 qualification against an accepted new baseline is separate; historical exit1 must never be relabelled.
 

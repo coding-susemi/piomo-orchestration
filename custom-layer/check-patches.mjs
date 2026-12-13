@@ -734,7 +734,32 @@ function runJsonLine(command, args, prefix, timeout = 60000) {
 // carries the full remote/commit/apply details.
 
 export function makeRows() {
+  const doriRepo = process.env.OMO_CHECK_DORI_ROOT || path.resolve(REPO, "../susemi-dori");
+  const direct = "integrations/google-direct";
+  const profile = path.dirname(HOME_OMO);
+  const doriFiles = [
+    ["dori-google.js", `${AGENT}/extensions/dori-google.js`],
+    ["dori-host.md", `${profile}/.gemini/config/agents/dori-host.md`],
+    ...["config.mjs", "inbox.mjs", "mcp.mjs", "package.json", "provider.js", "runtime.mjs", "session.mjs"]
+      .map(name => [`direct/${name}`, `${profile}/.dori/direct/${name}`]),
+  ];
   return [
+    {
+      name: "dori-google",
+      kind: "integration",
+      hint: "tracked",
+      location: `susemi-dori/${direct}`,
+      repoPath: doriRepo,
+      sourcePaths: [direct, "docs/google-direct.md"],
+      sourceFiles: doriFiles.map(([name]) => path.join(doriRepo, direct, name)),
+      discover: [`${AGENT}/extensions/dori-google.js`],
+      configFiles: [`${profile}/.dori/google-direct.json`],
+      installed: doriFiles.map(([name, target]) => {
+        const source = path.join(doriRepo, direct, name);
+        return { path: target, expected: fs.existsSync(source) ? sha256File(source) : "missing source" };
+      }),
+      manual: ["Check Google direct in the profile picker; only the Dori launcher may enable dori_reply."],
+    },
     {
       name: "f3-process-policy-direct-wake",
       kind: "candidate",
