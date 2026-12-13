@@ -2,13 +2,13 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-// The host decides its own plan-review admission first (`Ca`) and its own
+// The host decides its own plan-review admission first (5.1.107) and its own
 // plan-review prompt contract second; the managed delta runs only after those
-// decisions and before the spawn result leaves `Lk`.  The host's own deny is
+// decisions and before the spawn result leaves `Fw`.  The host's own deny is
 // returned before either managed hook, so a stock denial never gets overwritten
 // by a PRC force and never leaves a candidate reservation behind.
-export const ANCHOR = 'return"deny"===s?.kind?';
-export const DENY_GUARD = "if('deny'===s?.kind)return{kind:'deny',message:s.message};";
+export const ANCHOR = 'return"deny"===a?.kind?{kind:"deny",message:a.message}:"prompt"===a?.kind?';
+export const DENY_GUARD = "if('deny'===a?.kind)return{kind:'deny',message:a.message};";
 export const WRAPPER = `${DENY_GUARD}let __prc=__prcGate(e,t,n,r);if(__prc)return __prc;let __prcH=__prcHandoff(e,t,n,r);if(__prcH)return{kind:\"force\",prompt:__prcH};`;
 
 /** The deny guard is a defensive ordering invariant, not a comment. */
@@ -22,6 +22,7 @@ export function assertDenyPrecedence(patchedText) {
 }
 
 export function patchHost(hostText, extensionPath) {
+  if (hostText.includes("__prcGate")) throw new Error("ALREADY_PATCHED");
   const anchorCount = hostText.split(ANCHOR).length - 1;
   if (anchorCount !== 1) throw new Error(`ANCHOR_COUNT ${anchorCount}`);
   const extensionUrl = pathToFileURL(resolve(extensionPath)).href;
