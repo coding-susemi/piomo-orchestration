@@ -635,6 +635,16 @@ test("45,000 bytes is admitted and 45,001 is refused without a reservation", (t)
   assert.equal(stateFileCount(overLimit), 0);
 });
 
+test("oversized UTF-8 plans report the byte deficit and both remedies", (t) => {
+  const w = world(t, { plans: { [PROMPT_PLAN]: "한".repeat(15001) } });
+  const result = runGate(w);
+  assertDeny(result, "PRC_PLAN_TOO_LARGE");
+  assert.match(result.message, /currentBytes=45003.*PLAN_MAX_BYTES=45000.*excessBytes=3/);
+  assert.match(result.message, /trim.*45,000 UTF-8 bytes/i);
+  assert.match(result.message, /<!-- plan-phases:begin -->.*<stem>-phaseN\.md/);
+  assert.equal(stateFileCount(w), 0);
+});
+
 // ---------------------------------------------------------------------------
 // Legacy consultation accounting
 // ---------------------------------------------------------------------------

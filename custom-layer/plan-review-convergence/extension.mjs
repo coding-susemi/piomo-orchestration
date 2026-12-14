@@ -22,7 +22,7 @@ import {
   snapshotPathConflict,
 } from "./handoff.mjs";
 import { buildRoundPrompt } from "./round-prompt.mjs";
-import { PlanBundleError, readPlanBundle } from "./plan-bundle.mjs";
+import { MAP_BEGIN, PLAN_MAX_BYTES, PlanBundleError, readPlanBundle } from "./plan-bundle.mjs";
 import { nextRoundProgress } from "./convergence.mjs";
 import { renderReviewNotice } from "./display.mjs";
 import { leadSubmissionPath } from "./lead-submission.mjs";
@@ -547,7 +547,12 @@ export function gate(e, t, n, r) {
     bundle = readPlanBundle(absolute);
   } catch (error) {
     if (error instanceof PlanBundleError) {
-      if (error.code === "TOO_LARGE" && error.file === basename(absolute)) return deny("PRC_PLAN_TOO_LARGE");
+      if (error.code === "TOO_LARGE" && error.file === basename(absolute)) {
+        return denyWithNotice("PRC_PLAN_TOO_LARGE",
+          `currentBytes=${error.currentBytes} PLAN_MAX_BYTES=${PLAN_MAX_BYTES} excessBytes=${error.currentBytes - PLAN_MAX_BYTES}. ` +
+          `Trim to at most ${PLAN_MAX_BYTES.toLocaleString("en-US")} UTF-8 bytes or split into a phase bundle ` +
+          `(${MAP_BEGIN}, <stem>-phaseN.md, <stem>-phases.json).`);
+      }
       if (error.code !== "MISSING" || error.file !== basename(absolute)) return deny(`PRC_PLAN_BUNDLE_INVALID:${error.code}`);
     }
     return deny("PRC_PLAN_UNREADABLE");

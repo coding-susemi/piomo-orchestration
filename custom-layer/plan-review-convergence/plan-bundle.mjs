@@ -22,10 +22,11 @@ export function hasPhaseMap(root, text) {
 }
 
 export class PlanBundleError extends Error {
-  constructor(code, file) {
+  constructor(code, file, currentBytes) {
     super(`${code}: ${file}`)
     this.code = code
     this.file = file
+    this.currentBytes = currentBytes
   }
 }
 
@@ -38,9 +39,9 @@ function readRegular(file, cap) {
     throw new PlanBundleError("MISSING", basename(file))
   }
   if (!stat.isFile() || stat.nlink !== 1) throw new PlanBundleError("NOT_REGULAR", basename(file))
-  if (stat.size > cap) throw new PlanBundleError("TOO_LARGE", basename(file))
+  if (stat.size > cap) throw new PlanBundleError("TOO_LARGE", basename(file), stat.size)
   const bytes = readFileSync(file)
-  if (bytes.length > cap) throw new PlanBundleError("TOO_LARGE", basename(file))
+  if (bytes.length > cap) throw new PlanBundleError("TOO_LARGE", basename(file), bytes.length)
   return bytes
 }
 
