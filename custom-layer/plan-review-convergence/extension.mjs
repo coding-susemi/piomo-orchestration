@@ -2,7 +2,7 @@
 import { appendFileSync, readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, join, relative, resolve } from "node:path";
-import { effectiveBudget, initialize, logicalKey, readState, reserve, resolveBudget, reviewUsage } from "./state.mjs";
+import { effectiveBudget, initialize, logicalKey, readState, reconcileOrphan, reserve, resolveBudget, reviewUsage } from "./state.mjs";
 import {
   bindOwnerAnswer,
   ensureResumeQuestion,
@@ -481,6 +481,8 @@ function tryOwnerResume({ e, sessionId = null, state, stateRoot, workspaceId, wo
   }
   const manual = reserveManual({
     root: stateRoot,
+    agentDir: agentDir(),
+    parentSessionFile: sessionFile,
     questionId: question.questionId,
     eventId: question.answerEventId,
     workspaceId,
@@ -547,7 +549,7 @@ export function gate(e, t, n, r) {
     bundle = readPlanBundle(absolute);
   } catch (error) {
     if (error instanceof PlanBundleError) {
-      if (error.code === "TOO_LARGE" && error.file === basename(absolute)) {
+      if (error.code === "TOO_LARGE") {
         return denyWithNotice("PRC_PLAN_TOO_LARGE",
           `currentBytes=${error.currentBytes} PLAN_MAX_BYTES=${PLAN_MAX_BYTES} excessBytes=${error.currentBytes - PLAN_MAX_BYTES}. ` +
           `Trim to at most ${PLAN_MAX_BYTES.toLocaleString("en-US")} UTF-8 bytes or split into a phase bundle ` +
@@ -623,7 +625,7 @@ export function gate(e, t, n, r) {
 
   // A reservation left by a legacy consultation is closed through the host task
   // record, never promoted into a review receipt.
-  if (state.status === "reserved" && !state.childReceiptId) {
+  if (state.status === "reserved" && !state.childReceiptId && (!state.launchNonce || !state.reviewedSnapshotRef)) {
     const consult = resolveConsultationReservation({
       agentDir: agentDir(),
       stateRoot,
@@ -644,6 +646,7 @@ export function gate(e, t, n, r) {
   // round on the host's behalf.
   let round = null;
   if (state.launchKey && state.reviewedSnapshotRef
+    && !(state.status === "stopped" && state.stopReason === "ORPHANED_LAUNCH")
     && state.status !== "consult-closed" && state.consultation !== true) {
     round = resolveReviewRound({
       agentDir: agentDir(),
@@ -671,7 +674,21 @@ export function gate(e, t, n, r) {
       round = null;
     }
   }
-  const receipt = round?.ok
+  if (state.status === "reserved" && state.childReceiptId === null && state.launchNonce) {
+    const recovery = reconcileOrphan(state, {
+      root: stateRoot, workspaceRoot, planPath: absolute, agentDir: agentDir(), parentSessionFile: ownerTranscript(),
+    });
+    if (!recovery.ok) {
+      const limit = effectiveBudget(state);
+      if (recovery.reason === "UNRESOLVED_LAUNCH" && limit !== null && reviewUsage(state).autoUsed >= limit) {
+        return deny("PRC_BUDGET_EXHAUSTED_UNRESOLVED_LAUNCH");
+      }
+      return deny(`PRC_${recovery.reason}`);
+    }
+    state = recovery.state;
+    logGate({ event: "orphan-stopped", launchKey: state.launchKey, revision: state.revision });
+  }
+  const receipt = state.status === "stopped" && state.stopReason === "ORPHANED_LAUNCH" ? null : round?.ok
     ? round.receipt
     : persistedReceipt({
       stateRoot,

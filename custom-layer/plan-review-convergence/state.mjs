@@ -11,6 +11,8 @@ import {
 } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { orphanEvidence } from "./orphan.mjs";
+import { readPlanBundle } from "./plan-bundle.mjs";
 
 export const SCHEMA = "plan-review-convergence/budget/v1";
 export const DEFAULT_BUDGET = null;
@@ -430,6 +432,39 @@ function initializeLocked(args, key) {
   });
 }
 
+function currentGuard(root, key, history) {
+  const guard = readGuard(root, key);
+  const state = history.at(-1);
+  return guard?.W === key && guard.lastRevision === state.revision
+    && guard.lastStateSha256 === stateSha256(state) && guard.chainSha256 === chainSha256(history)
+    && !verifyGuards({ root, key, states: history });
+}
+
+export function reconcileOrphan(expected, context) {
+  const { root } = context;
+  const key = expected.W;
+  return withLock(root, key, () => {
+    const history = readAll(root, key);
+    const state = history.at(-1);
+    if (!state || !currentGuard(root, key, history)) return { ok: false, reason: "LEDGER_ROLLBACK" };
+    if (state.status !== "reserved" || stateSha256(state) !== stateSha256(expected)) {
+      return { ok: false, reason: "REVISION_MISMATCH" };
+    }
+    const evidence = orphanEvidence(state, context);
+    if (!evidence.ok) return evidence;
+    const next = {
+      ...state,
+      revision: state.revision + 1,
+      status: "stopped",
+      stopReason: "ORPHANED_LAUNCH",
+      stopRevision: state.revision + 1,
+      stoppedAt: new Date().toISOString(),
+      orphanProof: evidence.proof,
+    };
+    return { ok: true, state: writeRevision(root, key, next) };
+  });
+}
+
 export function reserve({
   root,
   workspaceId,
@@ -441,6 +476,7 @@ export function reserve({
   launchKey,
   kind = "auto",
   ownerEventId,
+  orphanAuth,
   allowStopped = false,
   expectedRevision,
   reviewedBodySha256,
@@ -487,6 +523,30 @@ export function reserve({
     } else if (kind === "manual") {
       if (!ownerEventId) return { ok: false, reason: "OWNER_EVENT_REQUIRED" };
       if (state.usedOwnerEventIds.includes(ownerEventId)) return { ok: false, reason: "OWNER_EVENT_REUSED" };
+      if (state.status === "stopped" && state.stopReason === "ORPHANED_LAUNCH") {
+        if (!currentGuard(root, key, history) || expectedRevision !== state.revision
+          || state.stopRevision !== state.revision || !/^q_[a-f0-9]{24}$/u.test(orphanAuth?.questionId)) {
+          return { ok: false, reason: "ORPHAN_AUTH_INVALID" };
+        }
+        const question = readJson(join(root, "resume-questions", `${orphanAuth.questionId}.json`));
+        if (question?.status !== "answered" || question.W !== key || question.answerEventId !== ownerEventId
+          || question.stoppedRevision !== state.revision || question.currentSha !== planSha256
+          || question.remainingReason !== "ORPHANED_LAUNCH" || question.reviewedSha !== state.planSha256
+          || !(Date.parse(question.createdAt) >= Date.parse(state.stoppedAt))
+          || !(Date.parse(question.answeredAt) >= Date.parse(question.createdAt))) {
+          return { ok: false, reason: "ORPHAN_AUTH_INVALID" };
+        }
+        const check = orphanEvidence(state, { ...orphanAuth, root, planPath, workspaceRoot });
+        if (!check.ok || JSON.stringify(check.proof) !== JSON.stringify(state.orphanProof)) {
+          return { ok: false, reason: "ORPHAN_EVIDENCE_CHANGED" };
+        }
+        try {
+          if (readPlanBundle(planPath).sha256 !== planSha256) return { ok: false, reason: "HASH_DRIFT" };
+        } catch (error) {
+          if (error.code) return { ok: false, reason: "HASH_DRIFT" };
+          throw error;
+        }
+      }
       // A ledger that ever recorded stop-scoped manual accounting is not
       // legacy.  When a rejected or inconclusive manual round leaves
       // stopRevision null, the current revision is the next stop revision:
@@ -519,6 +579,8 @@ export function reserve({
       autoUsed: usage.autoUsed + (kind === "auto" ? 1 : 0),
       manualUsed: state.manualUsed + (kind === "manual" ? 1 : 0),
       status: "reserved",
+      orphanRetry: state.status === "stopped" && state.stopReason === "ORPHANED_LAUNCH",
+      ...(state.orphanProof ? { orphanProof: null, stopReason: null, stopRevision: null, stoppedAt: null } : {}),
       lastKind: kind,
       roundNo: usage.roundNo + 1,
       consultation: false,
@@ -628,6 +690,9 @@ export function completeByKeyLocked({ root, key, launchKey, childReceiptId, expe
   if (state.launchKey !== launchKey) {
     return { ok: false, reason: "UNKNOWN_LAUNCH", state };
   }
+  if (state.status !== "reserved") return { ok: false, reason: "STATE_NOT_RESERVED", state };
+  const rollback = verifyGuards({ root, key, states: history });
+  if (rollback) return { ok: false, reason: rollback, state };
   const next = {
     ...state,
     revision: state.revision + 1,
@@ -652,6 +717,7 @@ export function withStateLock({ root, key }, fn) {
 }
 
 export function markStop({ root, workspaceId, workspaceRoot, planPath, cwd, reason, expectedRevision }) {
+  if (reason === "ORPHANED_LAUNCH") return { ok: false, reason: "ORPHAN_EVIDENCE_REQUIRED" };
   const { key } = logicalKey({ workspaceId, workspaceRoot, planPath, cwd });
   return withLock(root, key, () => {
     const state = readState(root, key);

@@ -430,6 +430,10 @@ export function bindOwnerAnswer({ root, questionId, sessionFile, expectedHeader 
     if (expectedHeader && !answer.headers.includes(expectedHeader)) {
       return { ok: false, reason: "OWNER_ANSWER_HEADER_MISMATCH" };
     }
+    if (question.remainingReason === "ORPHANED_LAUNCH"
+      && !APPROVAL_INTENT.test(answer.text.replace(ANSWER_FRAME, "").trim())) {
+      return { ok: false, reason: "OWNER_APPROVAL_REQUIRED" };
+    }
     const answeredAtMs = Date.parse(answer.timestamp ?? "");
     const createdAtMs = Date.parse(question.createdAt ?? "");
     if (!Number.isFinite(answeredAtMs) || !Number.isFinite(createdAtMs) || answeredAtMs < createdAtMs) {
@@ -468,6 +472,8 @@ export function usedAnswerEventIds(root, { except = null } = {}) {
 
 export function reserveManual({
   root,
+  agentDir,
+  parentSessionFile,
   questionId,
   eventId,
   workspaceId,
@@ -503,11 +509,13 @@ export function reserveManual({
     // after a rejection (a second reviewer can find a different blocker key) or
     // after an inconclusive round (no usable verdict was produced, so the plan
     // itself does not need to change); the one-shot manual budget still applies.
-    // Any other resume reason still requires new bytes.
+    // A verified orphan never produced a review. Its proof is rechecked
+    // inside reserve under the same lock as the manual debit.
     if (
       question.reviewedSha === question.currentSha
       && question.remainingReason !== "REJECT"
       && question.remainingReason !== "INCONCLUSIVE"
+      && question.remainingReason !== "ORPHANED_LAUNCH"
     ) {
       return { ok: false, reason: "NO_NEW_REVISION" };
     }
@@ -527,6 +535,12 @@ export function reserveManual({
     if (state.revision !== question.stoppedRevision) {
       return { ok: false, reason: "STOP_REVISION_MISMATCH" };
     }
+    const orphan = question.remainingReason === "ORPHANED_LAUNCH";
+    if (orphan && (state.status !== "stopped" || state.stopReason !== "ORPHANED_LAUNCH"
+      || expectedRevision !== state.revision || question.reviewedSha !== state.planSha256
+      || !(Date.parse(question.createdAt) >= Date.parse(state.stoppedAt)))) {
+      return { ok: false, reason: "ORPHAN_AUTH_INVALID" };
+    }
     if (Number.isInteger(expectedRevision) && state.revision !== expectedRevision) {
       return { ok: false, reason: "REVISION_MISMATCH" };
     }
@@ -541,6 +555,7 @@ export function reserveManual({
       launchKey,
       kind: "manual",
       ownerEventId: eventId,
+      orphanAuth: orphan ? { questionId, agentDir, parentSessionFile } : null,
       allowStopped: true,
       expectedRevision: state.revision,
       reviewedBodySha256: reviewedBodySha256 ?? question.currentSha,

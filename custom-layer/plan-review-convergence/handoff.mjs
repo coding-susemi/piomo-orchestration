@@ -63,7 +63,7 @@ export function sha256File(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-function taskRecordPaths(agentDir, workspaceRoot = null) {
+export function taskRecordPaths(agentDir, workspaceRoot = null, includePublishing = false) {
   const roots = [];
   if (typeof agentDir === "string" && agentDir.length > 0) {
     const projects = join(agentDir, "projects");
@@ -82,7 +82,8 @@ function taskRecordPaths(agentDir, workspaceRoot = null) {
   for (const tasks of roots) {
     if (!existsSync(tasks)) continue;
     for (const entry of readdirSync(tasks, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+      if (!entry.isFile() || !(entry.name.endsWith(".json")
+        || (includePublishing && /^st_[a-z0-9]+\.json\.\d+\.[a-f0-9]{8}\.tmp$/iu.test(entry.name)))) continue;
       const full = join(tasks, entry.name);
       const key = normalizePath(resolve(full));
       if (seen.has(key)) continue;
@@ -1494,6 +1495,13 @@ export function resolveReviewRound({
     }
     record = launched.record;
   }
+  // A transcript link can arrive after an orphan was stopped. Never let it
+  // override a different token; orphan retries require positive nonce proof.
+  const tokens = [...String(record.spawn_spec?.prompt ?? "").matchAll(/^PRC-LAUNCH:[ \t]*(\S+)/gmu)];
+  if (state.launchNonce && (tokens.length || state.orphanRetry)
+    && (tokens.length !== 1 || tokens[0][1] !== state.launchNonce)) {
+    return { ok: false, reason: "LAUNCH_NONCE_MISMATCH" };
+  }
   // A consultation reads the plan but never owns a review receipt.  Its task
   // record must never be promoted into a verdict, even though the role set
   // admits it at the host boundary.
@@ -1567,6 +1575,10 @@ export function resolveReviewRound({
     const latest = readState(stateRoot, state.W);
     if (!latest || latest.launchKey !== state.launchKey) {
       return { ok: false, reason: "STALE_LAUNCH", state: latest ?? null };
+    }
+    if (latest.launchNonce !== state.launchNonce || latest.reservedAt !== state.reservedAt
+      || latest.reviewedBodySha256 !== snapshot.sha256 || latest.reviewedSnapshotRef !== state.reviewedSnapshotRef) {
+      return { ok: false, reason: "STALE_LAUNCH", state: latest };
     }
     if (latest.childReceiptId && latest.childReceiptId !== record.task_id) {
       return { ok: false, reason: "CHILD_RECEIPT_CONFLICT", state: latest };

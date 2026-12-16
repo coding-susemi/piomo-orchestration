@@ -25,8 +25,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 
 import { gate, handoff } from "../extension.mjs";
+import { completeByKey } from "../state.mjs";
 import { captureReviewedSnapshot, loadConvergenceLedger, matchLaunchNonce, resolveReviewRound } from "../handoff.mjs";
 // The pinned pre-nonce producer source: its reserve() writes no launchNonce.
 import { initialize as initializePreNonce, reserve as reservePreNonce } from "./fixtures/pre-nonce-state.mjs";
@@ -294,6 +296,102 @@ function putHostTask(w, {
   if (!omitAgentType) record.agent_type = agentType;
   fs.writeFileSync(path.join(tasks, `${taskId}.json`), `${JSON.stringify(record)}\n`);
   return { taskId, childSessionId, createdAt, terminalAt };
+}
+
+test("terminal reviewer failure stops exactly once and refuses late binding and owner replay", t => {
+  const w = world(t);
+  const { prompt } = runGate(w);
+  const before = readLatest(w);
+  putHostTask(w, { taskId: "st_ab123456", prompt, status: "error", createdOffsetMs: 0, terminalOffsetMs: 0 });
+  const denied = runGate(w);
+  const stop = readLatest(w);
+  assert.equal(stop.stopReason, "ORPHANED_LAUNCH");
+  assert.equal(stop.revision, before.revision + 1);
+  assert.equal(stop.childReceiptId, null);
+  assert.equal(stop.U, before.U);
+  assert.equal(stop.roundNo, before.roundNo);
+  assert.equal(runGate(w).kind, "deny");
+  assert.deepEqual(readLatest(w), stop);
+  assert.equal(completeByKey({ root: w.state, key: stop.W, launchKey: stop.launchKey,
+    childReceiptId: "st_ab123456" }).ok, false);
+  const answer = denied.message.match(/\[PRC_ANSWER [^\]]+\] yes/u)[0];
+  appendSession(w, [
+    { type: "message", timestamp: new Date().toISOString(),
+      message: { role: "toolResult", toolCallId: "denied", content: denied.message } },
+    { type: "message", timestamp: new Date().toISOString(), message: { role: "user", content: answer } },
+  ]);
+  assert.equal(runGate(w).kind, "force");
+  const retried = readLatest(w);
+  assert.equal(retried.manualUsed, before.manualUsed + 1);
+  assert.equal(retried.autoUsed, before.autoUsed);
+  assert.notEqual(retried.launchNonce, before.launchNonce);
+  assert.equal(runGate(w).kind, "deny");
+  assert.deepEqual(readLatest(w), retried);
+  // An old prompt may be published after the retry cutoff; even a direct
+  // host task link must not override a contradictory launch token.
+  putHostTask(w, { taskId: "st_ab123456", prompt });
+  appendDirectTaskPair(w, { taskId: "st_ab123456" });
+  assert.equal(resolve(w).ok, false);
+  assert.deepEqual(readLatest(w), retried);
+});
+
+test("age and repeated empty scans cannot replace a publication fence", t => {
+  const w = world(t);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  runGate(w);
+  const before = readLatest(w);
+  t.mock.timers.tick(60000);
+  assert.equal(runGate(w).kind, "deny");
+  t.mock.timers.tick(5000);
+  assert.match(runGate(w).message, /OPERATOR_RECONCILE_REQUIRED/u);
+  assert.deepEqual(readLatest(w), before);
+});
+
+// Exercise the actual retry logger in a short-lived writer. Its exhausted
+// rename is injected; the log entry, staging bytes and PID lifetime are real.
+function exhaustPublication(w, state) {
+  const tasks = path.join(w.ws, ".omo", "senpi-task", "tasks");
+  fs.mkdirSync(tasks, { recursive: true });
+  const file = path.join(tasks, "st_abcd0123.json");
+  const retry = new URL("../../task-record-publish-retry/extension.mjs", import.meta.url);
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { createRetryingRename } from ${JSON.stringify(retry.href)};
+    import { writeFileSync } from "node:fs";
+    const dest = process.argv[1];
+    const src = dest + "." + process.pid + ".01234567.tmp";
+    writeFileSync(src, JSON.stringify({ ...JSON.parse(process.argv[2]), host_pid: process.pid }));
+    const rename = createRetryingRename({ platform: "win32", budgetMs: 0,
+      rename() { throw Object.assign(new Error("locked"), { code: "EBUSY" }); } });
+    try { rename(src, dest); } catch (error) { if (error.code !== "EBUSY") throw error; }
+    await rename.state.pendingLog;
+  `, file, JSON.stringify({
+    task_id: "st_abcd0123", parent_session_id: w.sessionId, agent_type: "plan-reviewer",
+    status: "error", terminal_at: state.reservedAt, created_at: state.reservedAt,
+    spawn_spec: { prompt: `PRC-LAUNCH: ${state.launchNonce}` },
+  })], { timeout: 10000, stdio: ["ignore", "pipe", "pipe"] });
+}
+
+for (const race of [false, true]) {
+  test(race ? "late publication defeats the second missing scan" : "fenced missing launch requires 60s plus two scans 5s apart", t => {
+    const w = world(t);
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() - 50000 });
+    const { prompt } = runGate(w);
+    const before = readLatest(w);
+    exhaustPublication(w, before);
+    t.mock.timers.tick(59999);
+    assert.equal(runGate(w).kind, "deny");
+    t.mock.timers.tick(1);
+    assert.equal(runGate(w).kind, "deny");
+    t.mock.timers.tick(4999);
+    assert.equal(runGate(w).kind, "deny");
+    assert.deepEqual(readLatest(w), before);
+    if (race) putHostTask(w, { taskId: "st_abcd0123", prompt, status: "running" });
+    t.mock.timers.tick(1);
+    const result = runGate(w);
+    assert.equal(result.kind, "deny");
+    if (race) assert.deepEqual(readLatest(w), before);
+    else assert.equal(readLatest(w).stopReason, "ORPHANED_LAUNCH", result.message);
+  });
 }
 
 function appendDirectTaskPair(w, { taskId, callOffsetMs = -37000, resultOffsetMs = -30000, prompt = w.prompt }) {
