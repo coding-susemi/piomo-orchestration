@@ -210,6 +210,142 @@ export function treeHash(dir) {
   return { files: files.length, hash: hash.digest("hex") };
 }
 
+function walkRegularTree(rootDir, ignoreSet) {
+  if (typeof rootDir !== "string" || !rootDir) return { state: "missing", files: new Map() };
+  let rootStat;
+  try {
+    rootStat = fs.lstatSync(rootDir);
+  } catch (error) {
+    if (error && error.code === "ENOENT") return { state: "missing", files: new Map() };
+    throw error;
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    return { state: "not-directory", files: new Map() };
+  }
+  const files = new Map();
+  const visit = (abs, relDir) => {
+    const names = fs.readdirSync(abs).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const name of names) {
+      const child = path.join(abs, name);
+      const rel = relDir ? `${relDir}/${name}` : name;
+      if (ignoreSet.has(rel)) continue;
+      const stat = fs.lstatSync(child);
+      if (stat.isSymbolicLink()) {
+        files.set(rel, { fullPath: child, kind: "symlink", hash: null });
+      } else if (stat.isDirectory()) {
+        visit(child, rel);
+      } else if (stat.isFile()) {
+        files.set(rel, { fullPath: child, kind: "file", hash: sha256File(child) });
+      } else {
+        files.set(rel, { fullPath: child, kind: "other", hash: null });
+      }
+    }
+  };
+  visit(rootDir, "");
+  return { state: "ok", files };
+}
+
+/** Compare a managed source tree against an installed destination tree file-by-file (SHA-256). */
+export function checkTreePair(spec) {
+  const { src, dst, label, ignore } = spec || {};
+  const treeLabel = label || path.basename(dst || src || "tree");
+  const ignoreList = Array.isArray(ignore) ? ignore : ignore ? [ignore] : [];
+  const ignoreSet = new Set(ignoreList.map((entry) => String(entry).replace(/\\/g, "/")));
+
+  const srcTree = walkRegularTree(src, ignoreSet);
+  if (srcTree.state !== "ok") {
+    return [{
+      status: srcTree.state === "missing" ? "missing" : "drift",
+      label: `${treeLabel} (source ${srcTree.state}: ${src})`,
+      path: src ?? null,
+      actual: srcTree.state,
+      expected: "source tree directory",
+    }];
+  }
+
+  const dstTree = walkRegularTree(dst, ignoreSet);
+  if (dstTree.state === "missing") {
+    if (srcTree.files.size === 0) {
+      return [{ status: "missing", label: `${treeLabel} (${dst})`, path: dst, actual: null, expected: "directory" }];
+    }
+    return [...srcTree.files.entries()].map(([rel, srcEntry]) => ({
+      status: "missing",
+      label: `${treeLabel}/${rel}`,
+      path: path.join(dst, rel),
+      actual: null,
+      expected: srcEntry.hash,
+    }));
+  }
+  if (dstTree.state !== "ok") {
+    return [{
+      status: "drift",
+      label: `${treeLabel} (not a regular directory: ${dst})`,
+      path: dst,
+      actual: dstTree.state,
+      expected: "directory",
+    }];
+  }
+
+  const issues = [];
+  for (const [rel, srcEntry] of srcTree.files.entries()) {
+    const dstEntry = dstTree.files.get(rel);
+    const itemLabel = `${treeLabel}/${rel}`;
+    if (srcEntry.kind !== "file") {
+      issues.push({
+        status: "drift",
+        label: `${itemLabel} (source not regular file)`,
+        path: srcEntry.fullPath,
+        actual: srcEntry.kind,
+        expected: "file",
+      });
+    } else if (!dstEntry) {
+      issues.push({
+        status: "missing",
+        label: itemLabel,
+        path: path.join(dst, rel),
+        actual: null,
+        expected: srcEntry.hash,
+      });
+    } else if (dstEntry.kind !== "file") {
+      issues.push({
+        status: "drift",
+        label: `${itemLabel} (not regular file)`,
+        path: dstEntry.fullPath,
+        actual: dstEntry.kind,
+        expected: srcEntry.hash,
+      });
+    } else if (dstEntry.hash !== srcEntry.hash) {
+      issues.push({
+        status: "drift",
+        label: itemLabel,
+        path: dstEntry.fullPath,
+        actual: dstEntry.hash,
+        expected: srcEntry.hash,
+      });
+    }
+  }
+  for (const [rel, dstEntry] of dstTree.files.entries()) {
+    if (!srcTree.files.has(rel)) {
+      issues.push({
+        status: "drift",
+        label: `${treeLabel}/${rel} (extra)`,
+        path: dstEntry.fullPath,
+        actual: dstEntry.hash ?? dstEntry.kind,
+        expected: "absent",
+      });
+    }
+  }
+  if (issues.length) return issues;
+  return [{
+    status: "ok",
+    label: `${treeLabel} (tree)`,
+    path: dst,
+    actual: `${srcTree.files.size}/${srcTree.files.size} files match`,
+    expected: `${srcTree.files.size} files from ${src}`,
+    files: srcTree.files.size,
+  }];
+}
+
 /** Rows of every Markdown table whose header starts with `| name |`: id and state cell. */
 export function parseLedger(text) {
   const rows = [];
@@ -686,16 +822,16 @@ function rowSourcePaths(row) {
   ])];
 }
 
-function readLedger(rows) {
+function readLedger(rows, ledgerPath = LEDGER) {
   let text;
   try {
-    text = fs.readFileSync(LEDGER, "utf8");
+    text = fs.readFileSync(ledgerPath, "utf8");
   } catch (error) {
-    return { path: LEDGER, error: `PATCHES.md unreadable (${error.code || error.message})` };
+    return { path: ledgerPath, error: `PATCHES.md unreadable (${error.code || error.message})` };
   }
   const parsed = parseLedger(text);
-  if (!parsed.length) return { path: LEDGER, error: "no ledger table in PATCHES.md" };
-  return { path: LEDGER, ...compareLedger(parsed, rows) };
+  if (!parsed.length) return { path: ledgerPath, error: "no ledger table in PATCHES.md" };
+  return { path: ledgerPath, ...compareLedger(parsed, rows) };
 }
 
 function runProbeReport(command, args, outPath) {
@@ -1541,6 +1677,12 @@ function evaluateRow(row, opts) {
     });
   }
 
+  if (Array.isArray(row.trees)) {
+    for (const tree of row.trees) {
+      out.installed.push(...checkTreePair(tree));
+    }
+  }
+
   for (const file of row.configFiles || []) out.installed.push(checkConfigFile(file));
 
   if (row.pins) {
@@ -1767,6 +1909,7 @@ function evaluateRow(row, opts) {
     }
   }
 
+  out.status = aggregate([out.sourceCheck, ...out.installed.map((item) => item.status)]);
   return out;
 }
 
@@ -1783,8 +1926,30 @@ function summarizePatchCheck(check) {
 // ---------------------------------------------------------------------------
 // CLI
 
+function loadCandidateConfig(filePath) {
+  const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  if (Array.isArray(raw)) return { rows: raw, replace: false, ledgerPath: null };
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.rows)) {
+    throw new Error(`candidate rows file must be an array or { rows: [...] }: ${filePath}`);
+  }
+  return {
+    rows: raw.rows,
+    replace: Boolean(raw.replace),
+    ledgerPath: typeof raw.ledgerPath === "string" ? raw.ledgerPath : null,
+  };
+}
+
 function parseArgs(argv) {
-  const opts = { only: null, verbose: false, strict: false, json: false, behavior: false, behaviorEvidence: null, senpiRoot: SENPI, agentDir: AGENT };
+  const opts = {
+    only: null,
+    verbose: false,
+    strict: false,
+    json: false,
+    behavior: false,
+    behaviorEvidence: null,
+    senpiRoot: SENPI,
+    agentDir: process.env.OMO_CHECK_AGENT_DIR || AGENT,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--only") opts.only = argv[++i];
@@ -1816,7 +1981,20 @@ export function main(argv = process.argv.slice(2)) {
     return 0;
   }
 
-  const rows = makeRows();
+  let rows = makeRows();
+  let ledgerPath = LEDGER;
+  const candidateFile = process.env.OMO_CHECK_CANDIDATE_ROWS_FILE;
+  if (candidateFile) {
+    let candidate;
+    try {
+      candidate = loadCandidateConfig(candidateFile);
+    } catch (error) {
+      console.error(`check-patches: ${error.message}`);
+      return 2;
+    }
+    rows = candidate.replace ? candidate.rows : [...rows, ...candidate.rows];
+    if (candidate.ledgerPath) ledgerPath = candidate.ledgerPath;
+  }
   const selected = opts.only ? rows.filter((row) => row.name === opts.only) : rows;
   if (opts.only && selected.length === 0) {
     console.error(`check-patches: unknown row '${opts.only}'. Known rows: ${rows.map((r) => r.name).join(", ")}`);
@@ -1832,6 +2010,7 @@ export function main(argv = process.argv.slice(2)) {
         name: row.name,
         location: row.location,
         state: row.hint || "local-commit",
+        status: "error",
         repo: row.repoPath ? readRepoState(row.repoPath) : null,
         installed: [{ status: "error", label: row.name, actual: error.message, expected: "-" }],
         extras: [`error=${error.message.replace(/\s+/g, " ")}`],
@@ -1855,7 +2034,7 @@ export function main(argv = process.argv.slice(2)) {
 
   // Ledger and discovery are whole-inventory checks; an --only run cannot pass them.
   const gate = opts.strict || opts.json;
-  const ledger = gate && !opts.only ? readLedger(rows) : null;
+  const ledger = gate && !opts.only ? readLedger(rows, ledgerPath) : null;
   const discovery = gate && !opts.only ? discoverActive(opts.agentDir, rows) : null;
   const verdict = strictVerdict({ results, ledger, discovery, partial: Boolean(opts.only) });
 
