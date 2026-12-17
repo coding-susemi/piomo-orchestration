@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "overlayId": "ulw-three-role-skills",
+  "revision": "r0",
+  "receiptFile": ".ulw-three-role-overlay-receipt.json",
+  "managedSkills": [
+    "ulw-plan",
+    "ulw-execute"
+  ],
+  "defaultSources": [
+    "C:/Users/USER/.omo-stable-500/staging/memory-rollback-5.1.135-r1/package/plugin/skills",
+    "C:/Users/USER/.omo-stable-500/staging/memory-rollback-5.1.111-r1/package/plugin/skills"
+  ],
+  "deltasDir": "deltas",
+  "baselines": {
+    "ulw-plan": {
+      "SKILL.md": "e549f446a296605e1d38e92ec710e136bdd9dd3e1829e04b834215b74607c9b3",
+      "references/full-workflow.md": "dc08794ae2839bc18eaff43ba9451fc2990fd0c4fecd5debe6c9d3288298fc56",
+      "references/intent-clear.md": "9c40bce10e9ec49a07b20a88e60faa3ee5dfcb158f64062d4e1260c6d93b0c7a",
+      "references/intent-unclear.md": "1251c15ac61e67bea873f1a53a0b87bbb6d71dcb93d03a4b747c775d51e76ff9",
+      "references/stance-calibration.md": "7dbabd33264d8fc937728ab8d044d7f961fa7afba724d228e7eba5586eda0fbb",
+      "scripts/plan-bundle.mjs": "4baac93082868e7999b4645a7263bed37e0b52ff46de4146a74c1c3081af92fe",
+      "scripts/plan-size-guard.mjs": "65d2ee3b16e2479bb31e425a309f31cfbc8d21e92da457134e53a655ba787e7e",
+      "scripts/plan-size-guard.test.mjs": "d9b656dca72b739711fe9037ec79f6649ab72214bcd42e3335379c39f1dc4d48",
+      "scripts/plan-templates.mjs": "c4aba6e6130c1e0f9da25d66f538a7dc0c7759cec819a82cb874ba1c4f04260f",
+      "scripts/scaffold-plan.mjs": "5c00b6327afc8876a18d1d9d23183f2f45cd6769891d649baa4c6bdeb9913af2"
+    },
+    "ulw-execute": {
+      "SKILL.md": "5a321e73fff2ab1f24cd75e41c615fa3e99d668661dd6353fc29f1c795280dc7"
+    }
+  }
+}
