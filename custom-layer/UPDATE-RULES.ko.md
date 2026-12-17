@@ -174,10 +174,10 @@ wrapper/reentry/manifest 핀이 어긋난 상태다. 캡처 사본을 레인에 
 2026-10-18 설치(generation-000001). 도구 4종(oracle_consult·bind_seed·record_stop·advisor)이 세션에 등록되고
 비활성·오류 기록이 없는 것을 확인했다(온디맨드 대기). 연결·세대·정책 파일을 보존하고 새 실행의 로드를 확인한다.
 
-### omo-primary-agents (3-role Atlas routing, generation-000009)
+### omo-primary-agents (3-role Atlas routing, generation-000010)
 
 `piomo-primary-agents`의 `dist/`에서 세대 설치(`scripts/install.mjs --agent-dir <agent> --live`)로 반영한다.
-이전 세대(`generation-000008`)와 사용자 핀(`primary-agents/roster.json`)을 보존하고, `CONTRACT.sha256`과
+이전 세대(`generation-000008`, `generation-000009`)와 사용자 핀(`primary-agents/roster.json`)을 보존하고, `CONTRACT.sha256`과
 `dist/` 일치를 확인한다. 업데이트 뒤 새 프로세스 $0 프로브와 격리 TUI에서 4역할·3리드 Tab·`/agent atlas`·
 `/ulw-execute` 인계를 확인한다.
 

@@ -1421,7 +1421,7 @@ export function makeRows() {
       name: "omo-primary-agents",
       kind: "integration",
       hint: "tracked",
-      location: "piomo-primary-agents (stable-500 generation-000009 install; 3-role Atlas routing)",
+      location: "piomo-primary-agents (stable-500 generation-000010 install; 3-role Atlas routing)",
       repoPath: PRIMARY,
       sourcePaths: ["."],
       integration: {
