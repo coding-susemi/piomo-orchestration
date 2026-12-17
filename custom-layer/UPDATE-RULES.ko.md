@@ -183,10 +183,11 @@ wrapper/reentry/manifest 핀이 어긋난 상태다. 캡처 사본을 레인에 
 
 ### ulw-three-role-skills (r0 user-layer skill overlay)
 
-롤백 번들 `S/`를 수정하지 않고 `custom-layer/ulw-three-role-skills/overlay.mjs`로 `<agent>/skills/{ulw-plan,ulw-execute}`에
-r0 오버레이를 적용한다. `S/` 기준 해시가 바뀌면 자동 적용을 중단하고 델타를 재도출한다.
-적용 뒤 `overlay.mjs --check --target <agent>/skills`, `check-patches.mjs --strict --json`(`row.trees`),
-격리 Senpi 프로브의 `r0 > r2` 우선을 확인한다. 롤백은 `overlay.mjs --rollback --target <agent>/skills`로 복원한다.
+롤백 번들 `S/`를 수정하지 않고 `custom-layer/ulw-three-role-skills/overlay.mjs`로 `<agent>/skills/ulw-plan`(25파일+영수증)과
+`<agent>/skills/ulw-execute`(1파일+영수증)에 r0 오버레이를 적용한다. `S/` 기준 해시가 바뀌면 자동 적용을 중단하고 델타를 재도출한다.
+적용 전에는 격리 환경에서 자격 검증(Node/Bun 패리티, 25파일 인벤토리·250 LOC 가드, `$0-spend` 격리 Senpi `r0 > r2` 로더 프로브, 일회용 홈 롤백 리허설)을 통과시키고, 적용 뒤에는 `overlay.mjs --check --target <agent>/skills`와 `check-patches.mjs --strict --json`(`row.trees` 25+1파일 SHA-256)을 확인한다.
+구형 Ouroboros 은퇴(Gate A)는 승인 뒤 `custom-layer/ulw-three-role-skills/retire-legacy-ouroboros.mjs --apply --home <home> --live`로 기존 `r0`+영수증·`mcp.json`·`omo.jsonc`·구형 자산(`ouroboros.md`, `ouroboros-plan/`, `planning.db`+사이드카)을 선행 백업·저널 기록한 뒤 수행하고 `--check`로 확인한다(바이너리 삭제 `--purge-binaries --confirm-purge`는 별도 Gate B 승인 후에만 실행하며 보관된 `planning.db`는 유지).
+전환 이전의 12파일 `r0`+영수증과 설정·보관 자산으로 되돌리는 이전 `r0` 복원(prior-`r0` restore)은 단순 `overlay.mjs --rollback` 대신 `retire-legacy-ouroboros.mjs --rollback --home <home> --journal <backup>/journal.json`의 동일 디렉터리 원자적 교체로 복원한다(`overlay.mjs --rollback --target <agent>/skills`는 r0 오버레이 전체를 제거하고 번들 `r2`로 복원할 때만 사용).
 
 ### settings-guard (설정 유실 경고)
 

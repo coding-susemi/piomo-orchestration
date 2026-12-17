@@ -124,10 +124,10 @@ function stageCandidateFixture() {
       OMO_CHECK_CANDIDATE_ROWS_FILE: candidateFile,
     });
 
-  return { skillsDir, runChecker, cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) };
+  return { builtDir, skillsDir, runChecker, cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) };
 }
 
-test("happy multi-tree candidate check reports ok for omo-primary-agents and ulw-three-role-skills", () => {
+test("happy multi-tree candidate check reports ok for omo-primary-agents and 25-file ulw-three-role-skills", () => {
   const fx = stageCandidateFixture();
   try {
     const res = fx.runChecker("--strict", "--json");
@@ -145,29 +145,42 @@ test("happy multi-tree candidate check reports ok for omo-primary-agents and ulw
     assert.equal(skills?.status, "ok");
     assert.deepEqual(skills.installed.map((item) => item.label), ["ulw-plan (tree)", "ulw-execute (tree)"]);
     assert.ok(skills.installed.every((item) => item.status === "ok"));
+    assert.equal(skills.installed[0].files, 25);
+    assert.equal(skills.installed[0].actual, "25/25 files match");
+    assert.equal(skills.installed[1].files, 1);
+    assert.equal(skills.installed[1].actual, "1/1 files match");
+
+    const builtHashes = collectFileHashes(path.join(fx.builtDir, "ulw-plan"));
+    const installedHashes = collectFileHashes(path.join(fx.skillsDir, "ulw-plan"));
+    delete installedHashes[RECEIPT_FILE];
+    assert.equal(Object.keys(builtHashes).length, 25);
+    assert.deepEqual(installedHashes, builtHashes);
   } finally {
     fx.cleanup();
   }
 });
 
-test("1-byte drift in ulw-plan/scripts/execution-plan.mjs fails strict check and names exact path", () => {
-  const fx = stageCandidateFixture();
-  try {
-    flipFirstByte(path.join(fx.skillsDir, "ulw-plan", "scripts", "execution-plan.mjs"));
-    const res = fx.runChecker("--strict", "--json");
-    assert.equal(res.status, 1, res.stdout);
-    const doc = JSON.parse(res.stdout);
-    assert.equal(doc.verdict.verdict, "fail");
+test("1-byte drift in ulw-plan/scripts/execution-plan.mjs or ambiguity.mjs fails strict check (exit 1) and names exact path", () => {
+  for (const rel of ["ulw-plan/scripts/execution-plan.mjs", "ulw-plan/scripts/ambiguity.mjs"]) {
+    const fx = stageCandidateFixture();
+    try {
+      flipFirstByte(path.join(fx.skillsDir, ...rel.split("/")));
+      const res = fx.runChecker("--strict", "--json");
+      assert.equal(res.status, 1, res.stdout);
+      const doc = JSON.parse(res.stdout);
+      assert.equal(doc.verdict.verdict, "fail");
 
-    const primary = doc.rows.find((row) => row.name === "omo-primary-agents");
-    const skills = doc.rows.find((row) => row.name === "ulw-three-role-skills");
-    assert.equal(primary.status, "ok");
-    assert.equal(skills.status, "drift");
-    assert.ok(skills.installed.some((item) => item.status === "drift" && item.label === "ulw-plan/scripts/execution-plan.mjs"));
-    assert.ok(skills.installed.some((item) => item.status === "ok" && item.label === "ulw-execute (tree)"));
-    assert.ok(doc.verdict.failures.some((line) => line.includes("ulw-plan/scripts/execution-plan.mjs")));
-  } finally {
-    fx.cleanup();
+      const primary = doc.rows.find((row) => row.name === "omo-primary-agents");
+      const skills = doc.rows.find((row) => row.name === "ulw-three-role-skills");
+      assert.equal(primary.status, "ok");
+      assert.equal(skills.status, "drift");
+      const driftItem = skills.installed.find((item) => item.status === "drift" && item.label === rel);
+      assert.ok(driftItem && driftItem.actual !== driftItem.expected, `expected SHA-256 drift for ${rel}`);
+      assert.ok(skills.installed.some((item) => item.status === "ok" && item.label === "ulw-execute (tree)"));
+      assert.ok(doc.verdict.failures.some((line) => line.includes(rel)));
+    } finally {
+      fx.cleanup();
+    }
   }
 });
 
@@ -230,6 +243,13 @@ test("single row.tree remains backward-compatible and live registry rows reflect
     assert.equal(passRes.status, 0, passRes.stdout);
     assert.equal(JSON.parse(passRes.stdout).rows[0].status, "ok");
 
+    const parsedCandidate = JSON.parse(fs.readFileSync(candidateFile, "utf8"));
+    parsedCandidate.rows[0].manual = ["manual check preserves exit 3"];
+    fs.writeFileSync(candidateFile, JSON.stringify(parsedCandidate));
+    const manualRes = runNode(CHECKER, ["--strict", "--json"], env);
+    assert.equal(manualRes.status, 3, manualRes.stdout);
+    assert.equal(JSON.parse(manualRes.stdout).verdict.verdict, "incomplete");
+
     flipFirstByte(path.join(treeDir, "index.js"));
     const failRes = runNode(CHECKER, ["--strict", "--json"], env);
     assert.equal(failRes.status, 1, failRes.stdout);
@@ -242,6 +262,12 @@ test("single row.tree remains backward-compatible and live registry rows reflect
   const skillsRow = liveRows.find((row) => row.name === "ulw-three-role-skills");
   assert.ok(skillsRow, "expected live ulw-three-role-skills row after Todo 8 cutover");
   assert.deepEqual(skillsRow.trees.map((t) => t.label), ["ulw-plan", "ulw-execute"]);
+  assert.ok(skillsRow.trees.every((t) => t.ignore.includes(RECEIPT_FILE)));
+  assert.equal(skillsRow.sourceFiles.length, 27);
+  assert.ok(skillsRow.sourceFiles.every((file) => fs.existsSync(file)), "all registered sourceFiles must exist");
+  for (const suffix of ["pre-convergence.md", "seed-contract.md", "intent-unclear.md", "ambiguity.mjs", "seed.mjs", "retire-jsonc.mjs", "retire-legacy-ouroboros.mjs"]) {
+    assert.ok(skillsRow.sourceFiles.some((file) => file.endsWith(suffix)), `missing sourceFile ${suffix}`);
+  }
   const primary = liveRows.find((row) => row.name === "omo-primary-agents");
   assert.match(primary.integration.candidateDist, /piomo-primary-agents\/dist$/);
   const launcher = liveRows.find((row) => row.name === "stable-500-launcher");
