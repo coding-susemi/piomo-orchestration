@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
@@ -259,4 +259,114 @@ test("overlay --rollback refuses unmanaged Object.prototype-named files (constru
   assert.equal(rollbackClean.status, 0, rollbackClean.stderr)
   assert.equal(existsSync(join(targetDir, "ulw-plan")), false)
   assert.equal(existsSync(join(targetDir, "ulw-execute")), false)
+})
+
+test("overlay --apply refuses reapply when a tracked file was modified or an unmanaged file was added, preserving all bytes", (t) => {
+  const sandbox = makeSandbox(t)
+  const targetDir = join(sandbox, "target-tampered-reapply")
+
+  assert.equal(runNode(OVERLAY_CLI, ["--apply", "--target", targetDir]).status, 0)
+
+  const extraFile = join(targetDir, "ulw-plan", "notes.txt")
+  const extraBytes = Buffer.from("user-local-notes\n", "utf8")
+  writeFileSync(extraFile, extraBytes)
+
+  const reapplyExtra = runNode(OVERLAY_CLI, ["--apply", "--target", targetDir])
+  assert.equal(reapplyExtra.status, 1)
+  assert.match(reapplyExtra.stderr, /Refused apply: unexpected extra file ulw-plan\/notes\.txt/)
+  assert.equal(existsSync(extraFile), true)
+  assert.equal(readFileSync(extraFile).equals(extraBytes), true)
+  assert.equal(existsSync(join(targetDir, "ulw-execute", "SKILL.md")), true)
+
+  rmSync(extraFile)
+
+  const execSkill = join(targetDir, "ulw-execute", "SKILL.md")
+  const origExecBytes = Buffer.from(readFileSync(execSkill))
+  flipLastByte(execSkill)
+  const editedExecBytes = Buffer.from(readFileSync(execSkill))
+  assert.equal(editedExecBytes.equals(origExecBytes), false)
+
+  const reapplyModified = runNode(OVERLAY_CLI, ["--apply", "--target", targetDir])
+  assert.equal(reapplyModified.status, 1)
+  assert.match(reapplyModified.stderr, /Refused apply: ulw-execute\/SKILL\.md was modified/)
+  assert.equal(readFileSync(execSkill).equals(editedExecBytes), true)
+  assert.equal(existsSync(join(targetDir, "ulw-plan", "SKILL.md")), true)
+})
+
+test("applyOverlay is atomic across multi-skill failure on fresh install, update, and backup-restore failure", async (t) => {
+  const { applyOverlay } = await import(pathToFileURL(fileURLToPath(new URL("../overlay-ops.mjs", import.meta.url))).href)
+
+  // 1. Fresh install: fail when swapping 2nd skill -> 1st skill must be rolled back (no partial install)
+  const freshBox = makeSandbox(t)
+  const freshTarget = join(freshBox, "fresh-skills")
+  let freshCalls = 0
+  assert.throws(
+    () =>
+      applyOverlay({
+        targetDir: freshTarget,
+        rename: (src, dst) => {
+          freshCalls += 1
+          if (freshCalls === 2) throw new Error("injected-second-skill-swap-error")
+          renameSync(src, dst)
+        },
+      }),
+    /injected-second-skill-swap-error/,
+  )
+  assert.equal(existsSync(join(freshTarget, "ulw-plan")), false)
+  assert.equal(existsSync(join(freshTarget, "ulw-execute")), false)
+  assert.deepEqual(readdirSync(freshTarget), [])
+
+  // 2. Update: fail when swapping 2nd skill -> both skills keep exact preimage receipts & files
+  const updateBox = makeSandbox(t)
+  const updateTarget = join(updateBox, "update-skills")
+  applyOverlay({ targetDir: updateTarget })
+  const planReceiptBefore = readFileSync(join(updateTarget, "ulw-plan", MANIFEST.receiptFile), "utf8")
+  const execReceiptBefore = readFileSync(join(updateTarget, "ulw-execute", MANIFEST.receiptFile), "utf8")
+
+  // Move 1st skill (2 renames: backup + install), backup 2nd skill (3rd rename), fail install of 2nd skill (4th rename)
+  let updateCalls = 0
+  assert.throws(
+    () =>
+      applyOverlay({
+        targetDir: updateTarget,
+        rename: (src, dst) => {
+          updateCalls += 1
+          if (updateCalls === 4) throw new Error("injected-update-second-skill-error")
+          renameSync(src, dst)
+        },
+      }),
+    /injected-update-second-skill-error/,
+  )
+  assert.equal(readFileSync(join(updateTarget, "ulw-plan", MANIFEST.receiptFile), "utf8"), planReceiptBefore)
+  assert.equal(readFileSync(join(updateTarget, "ulw-execute", MANIFEST.receiptFile), "utf8"), execReceiptBefore)
+  assert.deepEqual(readdirSync(updateTarget).sort(), ["ulw-execute", "ulw-plan"])
+
+  // 3. Failed restore preserves backup directory in stageDir instead of deleting it
+  const restoreBox = makeSandbox(t)
+  const restoreTarget = join(restoreBox, "restore-skills")
+  applyOverlay({ targetDir: restoreTarget })
+  let restoreCalls = 0
+  assert.throws(
+    () =>
+      applyOverlay({
+        targetDir: restoreTarget,
+        rename: (src, dst) => {
+          restoreCalls += 1
+          // 1: backup ulw-plan, 2: install ulw-plan, 3: backup ulw-execute, 4: fail install ulw-execute, 5: fail restore ulw-execute
+          if (restoreCalls === 4) throw new Error("injected-swap-fail")
+          if (restoreCalls === 5) throw new Error("injected-restore-fail")
+          renameSync(src, dst)
+        },
+      }),
+    (err) => {
+      assert.equal(err.code, "APPLY_ROLLBACK_FAILED")
+      assert.match(err.message, /backup preserved at/)
+      return true
+    },
+  )
+  const remainingStages = readdirSync(restoreTarget).filter((name) => name.startsWith(".ulw-overlay-stage-"))
+  assert.equal(remainingStages.length, 1)
+  assert.equal(existsSync(join(restoreTarget, remainingStages[0], ".prev-ulw-execute", "SKILL.md")), true)
+  // First skill was still rolled back cleanly
+  assert.equal(existsSync(join(restoreTarget, "ulw-plan", "SKILL.md")), true)
 })
