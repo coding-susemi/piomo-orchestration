@@ -32,7 +32,7 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import { maintenanceFromReports } from "./plan-review-convergence/maintenance.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   classifyText as classifyPlanReviewText,
@@ -1421,17 +1421,47 @@ export function makeRows() {
       name: "omo-primary-agents",
       kind: "integration",
       hint: "tracked",
-      location: "piomo-primary-agents (stable-500 generation install; harness v1.1 worktree)",
+      location: "piomo-primary-agents (stable-500 generation-000009 install; 3-role Atlas routing)",
       repoPath: PRIMARY,
       sourcePaths: ["."],
       integration: {
         shim: "omo-primary-agents.js",
         product: "primary-agents",
         current: "primary-agents/integration/current.json",
-        candidateDist: `${PRIMARY_V11}/dist`,
+        candidateDist: `${PRIMARY}/dist`,
       },
       discover: [`${AGENT}/extensions/omo-primary-agents.js`],
-      manual: ["a new process shows the four-agent label, Tab cycles them and /agent atlas switches"],
+      manual: ["a new process shows the four-agent label, Tab cycles the three execution leads and /agent atlas switches"],
+      installed: [],
+    },
+    {
+      name: "ulw-three-role-skills",
+      kind: "overlay",
+      hint: "local-commit",
+      location: "custom-layer/ulw-three-role-skills",
+      repoPath: ORCH,
+      sourcePaths: ["custom-layer/ulw-three-role-skills"],
+      sourceFiles: [
+        `${HERE}/ulw-three-role-skills/manifest.json`,
+        `${HERE}/ulw-three-role-skills/overlay.mjs`,
+        `${HERE}/ulw-three-role-skills/overlay-core.mjs`,
+        `${HERE}/ulw-three-role-skills/overlay-ops.mjs`,
+        `${HERE}/ulw-three-role-skills/deltas/ulw-plan/SKILL.md`,
+        `${HERE}/ulw-three-role-skills/deltas/ulw-plan/references/full-workflow.md`,
+        `${HERE}/ulw-three-role-skills/deltas/ulw-plan/scripts/execution-plan.mjs`,
+        `${HERE}/ulw-three-role-skills/deltas/ulw-plan/scripts/plan-templates.mjs`,
+        `${HERE}/ulw-three-role-skills/deltas/ulw-plan/scripts/scaffold-plan.mjs`,
+        `${HERE}/ulw-three-role-skills/deltas/ulw-plan/scripts/validate-execution-lead.mjs`,
+        `${HERE}/ulw-three-role-skills/deltas/ulw-execute/SKILL.md`,
+      ],
+      overlayBuild: {
+        script: `${HERE}/ulw-three-role-skills/overlay.mjs`,
+      },
+      trees: [
+        { label: "ulw-plan", skill: "ulw-plan", ignore: [".ulw-three-role-overlay-receipt.json"] },
+        { label: "ulw-execute", skill: "ulw-execute", ignore: [".ulw-three-role-overlay-receipt.json"] },
+      ],
+      manual: ["isolated $0-spend Senpi discovery loads r0 ulw-plan and ulw-execute ahead of bundled r2 skills"],
       installed: [],
     },
     {
@@ -1677,7 +1707,35 @@ function evaluateRow(row, opts) {
     });
   }
 
-  if (Array.isArray(row.trees)) {
+  if (row.overlayBuild && Array.isArray(row.trees)) {
+    const tmpBuilt = fs.mkdtempSync(path.join(os.tmpdir(), `check-patches-overlay-${row.name}-`));
+    try {
+      const buildRes = spawnSync(process.execPath, [row.overlayBuild.script, "--build", tmpBuilt, "--json"], {
+        encoding: "utf8",
+        timeout: 60000,
+        windowsHide: true,
+      });
+      if (buildRes.status !== 0) {
+        out.installed.push({
+          status: "drift",
+          label: `${row.name} (overlay build)`,
+          actual: (buildRes.stderr || buildRes.stdout || `exit ${buildRes.status}`).trim(),
+          expected: "overlay --build exit 0",
+        });
+      } else {
+        for (const tree of row.trees) {
+          const skillName = tree.skill || tree.label;
+          out.installed.push(...checkTreePair({
+            ...tree,
+            src: tree.src || path.join(tmpBuilt, skillName),
+            dst: tree.dst || path.join(opts.agentDir, "skills", skillName),
+          }));
+        }
+      }
+    } finally {
+      fs.rmSync(tmpBuilt, { recursive: true, force: true });
+    }
+  } else if (Array.isArray(row.trees)) {
     for (const tree of row.trees) {
       out.installed.push(...checkTreePair(tree));
     }

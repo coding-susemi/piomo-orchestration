@@ -196,7 +196,7 @@ test("row.trees catches missing file and extra unmanaged file in ulw-execute alo
   }
 });
 
-test("single row.tree remains backward-compatible and live registry rows remain unflipped", () => {
+test("single row.tree remains backward-compatible and live registry rows reflect cutover while preserving 5.1.81 rows", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ulw-single-tree-"));
   try {
     const agentDir = path.join(tmp, "agent");
@@ -239,9 +239,11 @@ test("single row.tree remains backward-compatible and live registry rows remain 
   }
 
   const liveRows = makeRows();
-  assert.equal(liveRows.find((row) => row.name === "ulw-three-role-skills"), undefined);
+  const skillsRow = liveRows.find((row) => row.name === "ulw-three-role-skills");
+  assert.ok(skillsRow, "expected live ulw-three-role-skills row after Todo 8 cutover");
+  assert.deepEqual(skillsRow.trees.map((t) => t.label), ["ulw-plan", "ulw-execute"]);
   const primary = liveRows.find((row) => row.name === "omo-primary-agents");
-  assert.match(primary.integration.candidateDist, /harness-review-opt-prometheus-v1-w1\/dist$/);
+  assert.match(primary.integration.candidateDist, /piomo-primary-agents\/dist$/);
   const launcher = liveRows.find((row) => row.name === "stable-500-launcher");
   assert.ok(launcher.installed.some((item) => item.path.includes("memory-rollback-5.1.81")));
 });

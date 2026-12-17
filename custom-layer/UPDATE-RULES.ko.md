@@ -174,6 +174,20 @@ wrapper/reentry/manifest 핀이 어긋난 상태다. 캡처 사본을 레인에 
 2026-10-18 설치(generation-000001). 도구 4종(oracle_consult·bind_seed·record_stop·advisor)이 세션에 등록되고
 비활성·오류 기록이 없는 것을 확인했다(온디맨드 대기). 연결·세대·정책 파일을 보존하고 새 실행의 로드를 확인한다.
 
+### omo-primary-agents (3-role Atlas routing, generation-000009)
+
+`piomo-primary-agents`의 `dist/`에서 세대 설치(`scripts/install.mjs --agent-dir <agent> --live`)로 반영한다.
+이전 세대(`generation-000008`)와 사용자 핀(`primary-agents/roster.json`)을 보존하고, `CONTRACT.sha256`과
+`dist/` 일치를 확인한다. 업데이트 뒤 새 프로세스 $0 프로브와 격리 TUI에서 4역할·3리드 Tab·`/agent atlas`·
+`/ulw-execute` 인계를 확인한다.
+
+### ulw-three-role-skills (r0 user-layer skill overlay)
+
+롤백 번들 `S/`를 수정하지 않고 `custom-layer/ulw-three-role-skills/overlay.mjs`로 `<agent>/skills/{ulw-plan,ulw-execute}`에
+r0 오버레이를 적용한다. `S/` 기준 해시가 바뀌면 자동 적용을 중단하고 델타를 재도출한다.
+적용 뒤 `overlay.mjs --check --target <agent>/skills`, `check-patches.mjs --strict --json`(`row.trees`),
+격리 Senpi 프로브의 `r0 > r2` 우선을 확인한다. 롤백은 `overlay.mjs --rollback --target <agent>/skills`로 복원한다.
+
 ### settings-guard (설정 유실 경고)
 
 소유자 선택은 **알림만**이다. 보호 키 유실 시 경고·사본 보존, settings.json 자동 복원 금지.
