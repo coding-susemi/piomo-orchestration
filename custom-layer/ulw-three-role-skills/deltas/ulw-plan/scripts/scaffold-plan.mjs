@@ -21,6 +21,7 @@ import { dirname, join, relative, resolve, isAbsolute } from "node:path"
 import { pathToFileURL } from "node:url"
 import { FINAL_VERIFICATION_ITEMS, PLAN_SECTION_HEADERS, buildDraft, buildPlanSkeleton } from "./plan-templates.mjs"
 import { MAP_BEGIN, PlanBundleError, hasPhaseMap, readPlanBundle } from "./plan-bundle.mjs"
+import { assertPlanAllowed } from "./seed-approval.mjs"
 
 // The emitted text lives in plan-templates.mjs; re-exported so importers keep one entry point.
 export { FINAL_VERIFICATION_ITEMS, PLAN_SECTION_HEADERS, buildDraft, buildPlanSkeleton }
@@ -171,11 +172,12 @@ export async function scaffold(
   cwd,
   { slug, intent, reset = false, force = false, draftOnly = false, reviewRequired = false },
 ) {
+  const resolvedIntent = assertPlanAllowed(cwd, { slug, intent, reset, force, draftOnly }) ?? intent
   const draftRel = join(".omo", "drafts", `${slug}.md`)
-  const draft = await writeGuarded(cwd, draftRel, buildDraft(slug, intent, { reviewRequired }), { reset, force })
+  const draft = await writeGuarded(cwd, draftRel, buildDraft(slug, resolvedIntent, { reviewRequired }), { reset, force })
   if (draftOnly) return [draft]
   const planRel = join(".omo", "plans", `${slug}.md`)
-  const plan = await writeGuarded(cwd, planRel, buildPlanSkeleton(slug, intent), { reset, force })
+  const plan = await writeGuarded(cwd, planRel, buildPlanSkeleton(slug, resolvedIntent), { reset, force })
   return [draft, plan]
 }
 
