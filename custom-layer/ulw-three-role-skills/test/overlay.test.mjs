@@ -9,6 +9,34 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 const OVERLAY_CLI = fileURLToPath(new URL("../overlay.mjs", import.meta.url))
 const MANIFEST = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"))
 const S135 = MANIFEST.defaultSources[0]
+const EXPECTED_PLAN_FILES = [
+  "SKILL.md",
+  "references/full-workflow.md",
+  "references/intent-clear.md",
+  "references/intent-unclear.md",
+  "references/pre-convergence.md",
+  "references/seed-contract.md",
+  "references/stance-calibration.md",
+  "scripts/ambiguity.mjs",
+  "scripts/execution-plan.mjs",
+  "scripts/plan-bundle.mjs",
+  "scripts/plan-size-guard.mjs",
+  "scripts/plan-size-guard.test.mjs",
+  "scripts/plan-templates.mjs",
+  "scripts/scaffold-plan.mjs",
+  "scripts/seed-ac.mjs",
+  "scripts/seed-approval.mjs",
+  "scripts/seed-contract.mjs",
+  "scripts/seed-draft.mjs",
+  "scripts/seed-files.mjs",
+  "scripts/seed-json.mjs",
+  "scripts/seed-schema.mjs",
+  "scripts/seed-state.mjs",
+  "scripts/seed-yaml.mjs",
+  "scripts/seed.mjs",
+  "scripts/validate-execution-lead.mjs",
+]
+const EXPECTED_EXECUTE_FILES = ["SKILL.md"]
 
 function makeSandbox(t) {
   const root = mkdtempSync(join(tmpdir(), "ulw-overlay-test-"))
@@ -40,8 +68,10 @@ test("overlay --build produces working ulw-plan scripts and passes plan-size-gua
     summary.skills.map((s) => s.skill),
     ["ulw-plan", "ulw-execute"],
   )
-  assert.equal(summary.skills[0].fileCount, 12)
+  assert.equal(summary.skills[0].fileCount, 25)
   assert.equal(summary.skills[1].fileCount, 1)
+  assert.deepEqual(Object.keys(summary.skills[0].files).sort(), EXPECTED_PLAN_FILES)
+  assert.deepEqual(Object.keys(summary.skills[1].files).sort(), EXPECTED_EXECUTE_FILES)
 
   const guardCli = join(outDir, "ulw-plan", "scripts", "plan-size-guard.mjs")
   const help = runNode(guardCli, ["--help"])
