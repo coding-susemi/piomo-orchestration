@@ -40,7 +40,7 @@ test("overlay --build produces working ulw-plan scripts and passes plan-size-gua
     summary.skills.map((s) => s.skill),
     ["ulw-plan", "ulw-execute"],
   )
-  assert.equal(summary.skills[0].fileCount, 10)
+  assert.equal(summary.skills[0].fileCount, 12)
   assert.equal(summary.skills[1].fileCount, 1)
 
   const guardCli = join(outDir, "ulw-plan", "scripts", "plan-size-guard.mjs")

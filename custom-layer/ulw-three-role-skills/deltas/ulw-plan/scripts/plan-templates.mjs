@@ -67,6 +67,8 @@ status: drafting
 intent: ${intent}
 ${reviewState}
 approach: <fill: the approach you intend to plan>
+execution_lead: <fill: sisyphus|hephaestus|atlas>
+execution_rationale: <fill: one-line justification>
 ---
 
 # Draft: ${slug}
@@ -110,7 +112,7 @@ export function buildPlanSkeleton(slug, intent) {
 
 ## TL;DR (For humans)
 <!-- Fill this LAST, after the detailed plan below is written, so it summarizes the REAL plan. -->
-<!-- Plain English for a non-engineer: NO file paths, NO todo numbers, NO wave/agent/tool names. -->
+<!-- Plain English for a non-engineer: NO file paths, NO todo numbers, NO wave/agent/tool names (the col-0 Execution lead and Execution rationale lines below > TL;DR (machine): are exempt). -->
 
 **Who this is for and what changes for them:** <fill last - the affected user and their experience after, 1-2 sentences>
 
@@ -130,6 +132,8 @@ Your next move: <fill - e.g. approve, or run a high-accuracy review>. Full execu
 ---
 
 > TL;DR (machine): <1 line - effort, risk, deliverables>
+Execution lead: <sisyphus|hephaestus|atlas>
+Execution rationale: <one-line justification>
 
 ## Scope
 ### Affected user and ideal state
