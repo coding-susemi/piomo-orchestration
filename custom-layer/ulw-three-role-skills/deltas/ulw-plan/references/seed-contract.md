@@ -102,7 +102,7 @@ The scorer in `ambiguity.mjs` evaluates a closed-shape Snapshot without ever ins
 | Explicit brownfield (`brownfield_opt_in: true`) | `[0.35, 0.25, 0.25, 0.15]` (adds context clarity) | `[0.75, 0.65, 0.70, 0.60]` |
 
 - **Exact arithmetic**: Weighted sums use Neumaier compensated summation, and rounding uses binary64 half-to-even `round4` so tie cases match across runtimes.
-- **Floor and blocker rules**: Any dimension below its unrounded floor raises `DIMENSION_FLOOR`. Any acceptance criterion without a valid `verify_command`, `expected_artifacts`, or `verification_exempt_reason` blocks with `AC_UNVERIFIABLE` (an explicit exemption emits a non-blocking `AC_EXEMPT` warning). Any unanswered owner question blocks with `OWNER_UNANSWERED`.
+- **Floor and blocker rules**: Any dimension below its unrounded floor raises `DIMENSION_FLOOR`. Any acceptance criterion without a valid `verify_command` or explicit `verification_exempt_reason` blocks with `AC_UNVERIFIABLE`; `expected_artifacts` alone never satisfies the gate; an explicit exemption emits a non-blocking `AC_EXEMPT` warning. Any unanswered owner question blocks with `OWNER_UNANSWERED`.
 - **Gate score**: `MISSING_RESPONSE_AMBIGUITY_FLOOR` is `0.21`. When any blocker is present, `gate_score = max(overall_score, 0.21)`; otherwise `gate_score = overall_score`.
 - **Readiness**: `ready` is `true` only when `gate_score <= 0.20` and `blockers.length === 0`.
 
