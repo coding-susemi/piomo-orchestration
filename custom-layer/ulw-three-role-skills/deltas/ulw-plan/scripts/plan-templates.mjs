@@ -39,7 +39,7 @@ export function buildPhaseMapSection(names) {
 export function buildDraft(slug, intent, { reviewRequired = false } = {}) {
   const assumptionsNote =
     intent === "unclear"
-      ? "Intent is UNCLEAR: research resolves ambiguity, defaults are adopted (not asked), and each is surfaced in the plan's human TL;DR for veto."
+      ? "Intent is UNCLEAR: repo-first discovery and 3-persona pre-convergence resolve codebase facts; unresolved choices become 3-5 owner questions or announced reversible defaults locked in the Seed."
       : "Record any default you adopt instead of asking, so the user can veto it at the gate."
   const reviewState = reviewRequired
     ? `review_required: true
