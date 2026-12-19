@@ -172,3 +172,106 @@ test("a footer-shaped ending inside one content part stays file bytes", (t) => {
   assert.equal(read.ok, true, read.reason);
   assert.equal(read.readChunks, 1);
 });
+
+function sliceLines(lines, from, to) {
+  return `${lines.slice(from - 1, to).join("\n")}\n`;
+}
+
+test("two-chunk full read followed by overlapping spot-check rereads still binds", (t) => {
+  const w = world(t);
+  const lines = Array.from({ length: 305 }, (_, index) => `line ${index + 1}: BODY-SENTINEL-st01a28b55`);
+  const planText = `${lines.join("\n")}\n`;
+  const record = writeTask(w, {
+    planText,
+    reads: [
+      { offset: 1, limit: 160, text: sliceLines(lines, 1, 160), footer: "[145 more lines in file. Use offset=161 to continue.]" },
+      { offset: 161, limit: 160, text: sliceLines(lines, 161, 305), footer: null },
+      { offset: 25, limit: 45, text: sliceLines(lines, 25, 69), footer: "[236 more lines in file. Use offset=70 to continue.]" },
+      { offset: 144, limit: 45, text: sliceLines(lines, 144, 188), footer: "[117 more lines in file. Use offset=189 to continue.]" },
+      { offset: 228, limit: 45, text: sliceLines(lines, 228, 272), footer: "[33 more lines in file. Use offset=273 to continue.]" },
+      { offset: 285, limit: 45, text: sliceLines(lines, 285, 305), footer: null },
+    ],
+  });
+
+  const read = readBack(w, record, sha256(planText));
+  assert.equal(read.ok, true, read.reason);
+  assert.equal(read.sha256, sha256(planText));
+  assert.equal(read.readChunks, 2);
+});
+
+test("three-chunk full read with duplicate and overlapping rereads still binds", (t) => {
+  const w = world(t);
+  const lines = Array.from({ length: 305 }, (_, index) => `line ${index + 1}: BODY-SENTINEL-three-chunk`);
+  const planText = `${lines.join("\n")}\n`;
+  const record = writeTask(w, {
+    planText,
+    reads: [
+      { offset: 1, limit: 100, text: sliceLines(lines, 1, 100), footer: "[205 more lines in file. Use offset=101 to continue.]" },
+      { offset: 101, limit: 100, text: sliceLines(lines, 101, 200), footer: "[105 more lines in file. Use offset=201 to continue.]" },
+      { offset: 201, limit: 120, text: sliceLines(lines, 201, 305), footer: null },
+      { offset: 1, limit: 100, text: sliceLines(lines, 1, 100), footer: "[205 more lines in file. Use offset=101 to continue.]" },
+      { offset: 50, limit: 90, text: sliceLines(lines, 50, 139), footer: "[166 more lines in file. Use offset=140 to continue.]" },
+      { offset: 180, limit: 80, text: sliceLines(lines, 180, 259), footer: "[46 more lines in file. Use offset=260 to continue.]" },
+      { offset: 280, limit: 40, text: sliceLines(lines, 280, 305), footer: null },
+    ],
+  });
+
+  const read = readBack(w, record, sha256(planText));
+  assert.equal(read.ok, true, read.reason);
+  assert.equal(read.sha256, sha256(planText));
+  assert.equal(read.readChunks, 3);
+});
+
+test("gapped read with non-bridging partial rereads is rejected", (t) => {
+  const w = world(t);
+  const lines = Array.from({ length: 305 }, (_, index) => `line ${index + 1}: BODY-SENTINEL-gapped`);
+  const planText = `${lines.join("\n")}\n`;
+  const record = writeTask(w, {
+    planText,
+    reads: [
+      { offset: 1, limit: 150, text: sliceLines(lines, 1, 150), footer: "[155 more lines in file. Use offset=151 to continue.]" },
+      { offset: 161, limit: 160, text: sliceLines(lines, 161, 305), footer: null },
+      { offset: 25, limit: 45, text: sliceLines(lines, 25, 69), footer: "[236 more lines in file. Use offset=70 to continue.]" },
+      { offset: 144, limit: 45, text: sliceLines(lines, 144, 188), footer: "[117 more lines in file. Use offset=189 to continue.]" },
+      { offset: 285, limit: 45, text: sliceLines(lines, 285, 305), footer: null },
+    ],
+  });
+
+  const read = readBack(w, record, sha256(planText));
+  assert.equal(read.ok, false);
+  assert.equal(read.reason, "CHILD_READ_SHA_MISMATCH");
+});
+
+test("truncated or mutated bytes in a multi-chunk read with rereads are rejected", (t) => {
+  const lines = Array.from({ length: 305 }, (_, index) => `line ${index + 1}: BODY-SENTINEL-tampered`);
+  const planText = `${lines.join("\n")}\n`;
+
+  // Truncated chain: stops at line 250 with remaining lines still unread.
+  const wTrunc = world(t);
+  const truncRecord = writeTask(wTrunc, {
+    planText,
+    reads: [
+      { offset: 1, limit: 160, text: sliceLines(lines, 1, 160), footer: "[145 more lines in file. Use offset=161 to continue.]" },
+      { offset: 161, limit: 90, text: sliceLines(lines, 161, 250), footer: "[55 more lines in file. Use offset=251 to continue.]" },
+      { offset: 25, limit: 45, text: sliceLines(lines, 25, 69), footer: "[236 more lines in file. Use offset=70 to continue.]" },
+    ],
+  });
+  const truncRead = readBack(wTrunc, truncRecord, sha256(planText));
+  assert.equal(truncRead.ok, false);
+  assert.equal(truncRead.reason, "CHILD_READ_SHA_MISMATCH");
+
+  // Mutated bytes: contiguous line 1..305 chain, but one byte differs from frozen snapshot.
+  const wMut = world(t);
+  const mutatedSecond = sliceLines(lines, 161, 305).replace("line 200:", "line 200!");
+  const mutRecord = writeTask(wMut, {
+    planText,
+    reads: [
+      { offset: 1, limit: 160, text: sliceLines(lines, 1, 160), footer: "[145 more lines in file. Use offset=161 to continue.]" },
+      { offset: 161, limit: 160, text: mutatedSecond, footer: null },
+      { offset: 25, limit: 45, text: sliceLines(lines, 25, 69), footer: "[236 more lines in file. Use offset=70 to continue.]" },
+    ],
+  });
+  const mutRead = readBack(wMut, mutRecord, sha256(planText));
+  assert.equal(mutRead.ok, false);
+  assert.equal(mutRead.reason, "CHILD_READ_SHA_MISMATCH");
+});

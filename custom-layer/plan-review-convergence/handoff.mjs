@@ -1160,6 +1160,113 @@ function parseReadChunk(text, offset, truncation = null, footer = null) {
   };
 }
 
+const MAX_COVERING_CHAIN_STEPS = 4096;
+
+function findCoveringReadChain(groupChunks, expectedSha, variantsFor) {
+  if (!Array.isArray(groupChunks) || groupChunks.length === 0) return null;
+
+  // Deduplicate identical chunks (same line range, completion, total, and bytes)
+  // while preserving deterministic earliest-call order so repeated spot-checks
+  // cannot multiply the search space.
+  const ordered = [...groupChunks].sort((left, right) =>
+    left.offset - right.offset
+    || left.callLineIndex - right.callLineIndex
+    || left.resultLineIndex - right.resultLineIndex);
+  const byOffset = new Map();
+  const seen = new Set();
+  for (const chunk of ordered) {
+    if (!Number.isInteger(chunk.offset) || chunk.offset < 1) continue;
+    if (!Number.isInteger(chunk.end) || chunk.end < chunk.offset) continue;
+    const dedupKey = [
+      chunk.offset,
+      chunk.end,
+      chunk.complete ? 1 : 0,
+      Number.isFinite(chunk.total) ? chunk.total : "",
+      sha256Bytes(Buffer.from(chunk.content, "utf8")),
+    ].join(":");
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    const bucket = byOffset.get(chunk.offset) ?? [];
+    bucket.push(chunk);
+    byOffset.set(chunk.offset, bucket);
+  }
+  if (!byOffset.has(1)) return null;
+
+  // Backward reachability over strictly contiguous (offset -> end + 1) edges
+  // prunes partial spot-checks that can never terminate at a complete chunk.
+  const reverse = new Map();
+  const reachable = new Set();
+  const queue = [];
+  for (const [offset, bucket] of byOffset) {
+    for (const chunk of bucket) {
+      if (chunk.complete && !reachable.has(offset)) {
+        reachable.add(offset);
+        queue.push(offset);
+      }
+      const nextOffset = chunk.end + 1;
+      const preds = reverse.get(nextOffset) ?? [];
+      preds.push(offset);
+      reverse.set(nextOffset, preds);
+    }
+  }
+  for (let head = 0; head < queue.length; head += 1) {
+    const target = queue[head];
+    for (const prev of reverse.get(target) ?? []) {
+      if (!reachable.has(prev)) {
+        reachable.add(prev);
+        queue.push(prev);
+      }
+    }
+  }
+  if (!reachable.has(1)) return null;
+
+  const matchesSnapshot = (chain) => {
+    const joinedDirect = chain.map((chunk) => chunk.content).join("");
+    const joinedLf = chain.map((chunk) => chunk.content).join("\n");
+    const joinedCrlf = chain.map((chunk) => chunk.content).join("\r\n");
+    const variants = [
+      ...variantsFor(joinedDirect),
+      ...variantsFor(joinedLf),
+      joinedCrlf,
+      `${joinedCrlf}\n`,
+      `${joinedLf}\n`,
+    ];
+    return variants.some((text) => sha256Bytes(Buffer.from(text, "utf8")) === expectedSha);
+  };
+
+  let steps = 0;
+  const chain = [];
+  const search = (offset, runningTotal) => {
+    const bucket = byOffset.get(offset);
+    if (!bucket) return null;
+    for (const chunk of bucket) {
+      if (steps >= MAX_COVERING_CHAIN_STEPS) return null;
+      steps += 1;
+      const chunkTotal = Number.isFinite(chunk.total) ? chunk.total : null;
+      if (chunkTotal !== null && runningTotal !== null && chunkTotal !== runningTotal) continue;
+      const nextTotal = runningTotal ?? chunkTotal;
+      chain.push(chunk);
+
+      // The footer's "more lines" count can include the final phantom line, so
+      // allow one line of slack; the joined bytes must still hash to the
+      // snapshot, which is the actual proof of complete coverage.
+      if (chunk.complete && (nextTotal === null || chunk.end + 1 >= nextTotal) && matchesSnapshot(chain)) {
+        return [...chain];
+      }
+
+      const nextOffset = chunk.end + 1;
+      if (reachable.has(nextOffset)) {
+        const found = search(nextOffset, nextTotal);
+        if (found) return found;
+      }
+      chain.pop();
+    }
+    return null;
+  };
+
+  return search(1, null);
+}
+
 /**
  * Recover the reviewer's own read from the child transcript.  The host returns a
  * file in line-addressed chunks and appends a "[Showing lines ...]" footer to a
@@ -1277,38 +1384,13 @@ export function readChildSessionRead({ agentDir, taskRecord, planPath, expectedS
     }
   }
 
-  // Otherwise the chunks must cover line 1 through EOF with no gap or overlap.
+  // Otherwise find a strictly contiguous, non-overlapping chain covering line 1
+  // through EOF whose joined bytes hash to the snapshot; later spot-check
+  // rereads in the same group must not invalidate a complete multi-chunk read.
   if (expectedSha) {
     for (const group of groups.values()) {
-      const chunks = [...group.chunks].sort((left, right) => left.offset - right.offset);
-      if (chunks.length === 0 || chunks[0].offset !== 1) continue;
-      let contiguous = true;
-      for (let index = 1; index < chunks.length; index += 1) {
-        if (chunks[index].offset !== chunks[index - 1].end + 1) {
-          contiguous = false;
-          break;
-        }
-      }
-      if (!contiguous || !chunks.at(-1).complete) continue;
-      const totals = [...new Set(chunks.map((chunk) => chunk.total).filter((total) => Number.isFinite(total)))];
-      if (totals.length > 1) continue;
-      // The footer's "more lines" count can include the final phantom line, so
-      // allow one line of slack; the joined bytes must still hash to the
-      // snapshot, which is the actual proof of complete coverage.
-      if (totals.length === 1 && chunks.at(-1).end + 1 < totals[0]) continue;
-      const joinedDirect = chunks.map((chunk) => chunk.content).join("");
-      const joinedLf = chunks.map((chunk) => chunk.content).join("\n");
-      const joinedCrlf = chunks.map((chunk) => chunk.content).join("\r\n");
-      const variants = [
-        ...variantsFor(joinedDirect),
-        ...variantsFor(joinedLf),
-        joinedCrlf,
-        `${joinedCrlf}\n`,
-        `${joinedLf}\n`,
-      ];
-      if (variants.some((text) => sha256Bytes(Buffer.from(text, "utf8")) === expectedSha)) {
-        return success(chunks[0], chunks.length);
-      }
+      const chain = findCoveringReadChain(group.chunks, expectedSha, variantsFor);
+      if (chain) return success(chain[0], chain.length);
     }
   }
 
