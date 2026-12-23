@@ -155,6 +155,7 @@ If either command exits non-zero (invalid/placeholder lead or rationale, file > 
 - **Approval is not execution.** Approval authorizes writing the plan ONLY, never implementation. ONE request -> ONE plan, however large.
 - **The durable draft is the resume point.** Record `intent`, `review_required`, `execution_lead`, `execution_rationale`, decisions, the approval gate, and the ledgers to `.omo/drafts/<slug>.md` as you go; on any later turn read it and resume from those fields instead of rerouting from memory.
 - **Agent-executed QA per todo** (happy + failure, exact tool + invocation, evidence path). Zero human-intervention verification. Confirm test strategy every time (TDD / tests-after / none - agent-executed QA is always included).
+- **Arithmetic feasibility preflight on hard caps (pre-review AND pre-OKAY).** Whenever a plan combines mandatory verification or enumeration counts (items, cases, shards, directional/cross-family passes, retries) with fixed call caps, byte/token budgets, or cumulative delta ceilings, explicitly compute the lower bound from the plan's own counts and prove `min_required <= cap` BEFORE dispatching `plan-reviewer` and before accepting `OKAY`. Any arithmetic contradiction is a blocking plan defect that MUST be resolved (by adjusting scope, sharding, or cap, or escalating as an owner-decision) - never left for execution to discover as a guaranteed `HOLD`.
 
 ## Approval gate
 
