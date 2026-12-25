@@ -274,6 +274,18 @@ test("pinConsistency fails when any launcher pin or the overlay lags the install
   assert.equal(pinConsistency(pins, { ...installed, senpi: null }).status, "drift");
 });
 
+test("stable-500-launcher row pins R32 (5.1.193 / 2026.12.25-7) with staged pinRoots", () => {
+  const row = makeRows().find((r) => r.name === "stable-500-launcher");
+  assert.ok(row, "stable-500-launcher row exists");
+  assert.ok(row.pinRoots?.omo?.endsWith("/staging/memory-rollback-5.1.193-r1/package"));
+  assert.ok(row.pinRoots?.senpi?.endsWith("/staging/memory-rollback-5.1.193-r1/senpi-patched"));
+  assert.ok(row.pinRoots?.overlay?.endsWith("/staging/memory-rollback-5.1.193-r1/package"));
+  const omoCmdPin = row.pins.find((p) => p.label === "omo.cmd");
+  const sampleHeader = "@rem R32 CANDIDATE memory-rollback-5.1.193-r1; omo-ai 5.1.193 (source build 21e2dc7a) / senpi 2026.12.25-7.";
+  assert.equal(omoCmdPin.omo.exec(sampleHeader)?.[1], "5.1.193");
+  assert.equal(omoCmdPin.senpi.exec(sampleHeader)?.[1], "2026.12.25-7");
+});
+
 test("CLI: default run exits 0 on drift, --strict fails it, an --only run never passes", () => {
   const agent = fs.mkdtempSync(path.join(os.tmpdir(), "check-cli-agent-"));
   const run = (...args) =>

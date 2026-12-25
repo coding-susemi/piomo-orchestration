@@ -670,7 +670,7 @@ function readVersion(root) {
   }
 }
 
-function checkPins(pins, opts) {
+function checkPins(pins, opts, pinRoots) {
   const item = { label: "pin-consistency", expected: "launcher pins = installed omo-ai, senpi and overlay versions" };
   const values = [];
   for (const pin of pins) {
@@ -692,7 +692,11 @@ function checkPins(pins, opts) {
       values.push({ label: pin.label, omo: pin.omo.exec(text)?.[1] ?? null, senpi: pin.senpi.exec(text)?.[1] ?? null });
     }
   }
-  const installed = { omo: readVersion(GLOBAL_OMO), senpi: readVersion(opts.senpiRoot), overlay: readVersion(OVERLAY) };
+  const installed = {
+    omo: readVersion(pinRoots?.omo || GLOBAL_OMO),
+    senpi: readVersion(pinRoots?.senpi || opts.senpiRoot),
+    overlay: readVersion(pinRoots?.overlay || OVERLAY),
+  };
   return { ...item, ...pinConsistency(values, installed) };
 }
 
@@ -1540,9 +1544,9 @@ export function makeRows() {
       location: "custom-layer/stable-500-launcher",
       repoPath: ORCH,
       // capturedExpected is the historical R27 capture set, unchanged. installed[] now
-      // carries the observed memory-rollback-5.1.81-prc-r2 baseline for the active
-      // omo.cmd plus the measured r2 entry/gate/manifest; the r27 entry and r1
-      // gate/manifest rows remain retained historical checks that still match.
+      // carries the observed memory-rollback-5.1.193-r1 (R32) baseline for the active
+      // omo.cmd plus the measured r32 entry/gate/manifest; the r27/r1/prc-r2 rows
+      // remain retained historical checks.
       // Refreshing the captures is a separate authorized write.
       captured: ["omo.cmd", "omo-memory-selector-entry-r27.mjs", "manifest.json", "README.md"],
       capturedExpected: {
@@ -1551,7 +1555,10 @@ export function makeRows() {
         "manifest.json": "09ff35c12734f4db7540a595b84eacc63cefe7ad27436f151de312450a082d14",
       },
       installed: [
-        { path: `${LANE}/omo.cmd`, expected: "db3ffc79106cca0484d98f66427bd33a98f9c1eb489b1f13e4d185edf071bef7" },
+        { path: `${LANE}/omo.cmd`, expected: "a1f959561cb1a7f7ae2c2309aa2578321108c1b0b9d96c0654ded13734084ae9" },
+        { path: `${LANE}/staging/memory-rollback-5.1.193-r1/entry-r32.mjs`, expected: "38934198e047378ebe292c13f9630337b703aa43193e372439a0e587ce0d5846" },
+        { path: `${LANE}/staging/memory-rollback-5.1.193-r1/gate.mjs`, expected: "1c8ebe1f6ab688be96374e074cb46916bfc42f07941572b518c7fafe211c16fe" },
+        { path: `${LANE}/staging/memory-rollback-5.1.193-r1/manifest.json`, expected: "1f993556f49a641108cfb9a4667fed2ca0043822f3b9647854174331f2a19f78" },
         { path: `${LANE}/staging/omo-memory-selector-entry-r27.mjs`, expected: "d5ca3a0c3640a15a99c4552aeeb6377e931580d639f4d0c6816539312d23f380" },
         { path: `${LANE}/staging/memory-rollback-5.1.81-r1/gate.mjs`, expected: "b9c2f4f3e2d63d0329f10df71d0834652f01367949635915df34f7b834218d54" },
         { path: `${LANE}/staging/memory-rollback-5.1.81-r1/manifest.json`, expected: "09ff35c12734f4db7540a595b84eacc63cefe7ad27436f151de312450a082d14" },
@@ -1570,10 +1577,15 @@ export function makeRows() {
         { path: `${AGENT}/plan-review-convergence/test/child-read-multichunk.test.mjs`, expected: "c54550370e948ba81476570e9153cbd006d20c2e19f893a78034c622a44c0036" },
       ],
       pins: [
-        { label: "omo.cmd", file: `${LANE}/omo.cmd`, omo: /^set "OMO_STABLE_PINNED_OMO=([^"]+)"/m, senpi: /^set "OMO_STABLE_PINNED_SENPI=([^"]+)"/m },
-        { label: "reentry", file: `${LANE}/staging/memory-rollback-5.1.81-prc-r2/entry-prc-r1.mjs`, omo: /^const PINNED_OMO = "([^"]+)"/m, senpi: /^const PINNED_SENPI = "([^"]+)"/m },
-        { label: "manifest", file: `${LANE}/staging/memory-rollback-5.1.81-prc-r2/manifest.json`, json: true },
+        { label: "omo.cmd", file: `${LANE}/omo.cmd`, omo: /omo-ai ([0-9]+(?:\.[0-9]+)*)/, senpi: /senpi ([0-9]+(?:\.[0-9]+)*(?:-[0-9]+)?)/ },
+        { label: "reentry", file: `${LANE}/staging/memory-rollback-5.1.193-r1/entry-r32.mjs`, omo: /^const PINNED_OMO = "([^"]+)"/m, senpi: /^const PINNED_SENPI = "([^"]+)"/m },
+        { label: "manifest", file: `${LANE}/staging/memory-rollback-5.1.193-r1/manifest.json`, json: true },
       ],
+      pinRoots: {
+        omo: `${LANE}/staging/memory-rollback-5.1.193-r1/package`,
+        senpi: `${LANE}/staging/memory-rollback-5.1.193-r1/senpi-patched`,
+        overlay: `${LANE}/staging/memory-rollback-5.1.193-r1/package`,
+      },
       manual: ["after an approved update, launch probes through omo.cmd and the reentry select the intended home and plugin"],
     },
     {
@@ -1763,7 +1775,7 @@ function evaluateRow(row, opts) {
   for (const file of row.configFiles || []) out.installed.push(checkConfigFile(file));
 
   if (row.pins) {
-    const pins = checkPins(row.pins, opts);
+    const pins = checkPins(row.pins, opts, row.pinRoots);
     out.installed.push(pins);
     out.extras.push(`pins=${pins.status === "ok" ? pins.actual.replace(/ /g, ",") : "mismatch"}`);
   }
