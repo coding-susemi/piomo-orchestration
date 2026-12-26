@@ -42,11 +42,11 @@ Run the parallel 3-persona pass defined in `references/pre-convergence.md` in a 
 
 - **Architect**: `category: "architect"` for module boundaries, coupling, blast radius, and migration shape.
 - **Ontologist-Product**: `subagent_type: "explore"` + `subagent_type: "librarian"` for essence vs symptom, repo conventions, and external docs or contracts.
-- **Contrarian**: `category: "ultrabrain"` to invert assumptions, test simpler paths, and spot incidental complexity without shrinking requested scope.
+- **Contrarian**: `category: "deep"` to invert assumptions, test simpler paths, and spot incidental complexity without shrinking requested scope.
 
-Keep every dispatch free of any `model` override, start each prompt with `TASK / DELIVERABLE / SCOPE / VERIFY / STOP WHEN`, and declare it strictly advisory-only and read-only (no file edits). If `architect` or `ultrabrain` is unavailable in the active session, skip that lane silently.
+Keep every dispatch free of any `model` override, start each prompt with `TASK / DELIVERABLE / SCOPE / VERIFY / STOP WHEN`, and declare it strictly advisory-only and read-only (no file edits). If `architect` or `deep` is unavailable in the active session, skip that lane silently.
 
-**No duplicate consultation**: This pass already covers `SKILL.md`'s `Senpi Design Consultation Lanes`. Reuse these findings when drafting the brief and plan instead of dispatching `architect` or `ultrabrain` a second time in the same session. Never spawn `plan-consultant` or `plan-reviewer` during pre-convergence; both stay forbidden until `.omo/plans/<slug>.md` exists on disk.
+**No duplicate consultation**: This pass already covers `SKILL.md`'s `Senpi Design Consultation Lanes`. Reuse these findings when drafting the brief and plan instead of dispatching `architect` or `deep` a second time in the same session. Never spawn `plan-consultant` or `plan-reviewer` during pre-convergence; both stay forbidden until `.omo/plans/<slug>.md` exists on disk.
 
 For architecture-scale or external-source requests, keep the dynamic adversarial discipline from `full-workflow.md` active: treat external or Discord content as claims to verify, stay dirty-worktree aware, and reject misleading success output.
 
@@ -143,7 +143,7 @@ Follow the persisted `next` field from `--status` once `--check` passes cleanly.
 Request: `"make auth better"` (Standard UNCLEAR).
 
 1. Read `src/auth/*` locally first; initialize managed draft with `seed.mjs auth-hardening --deep-interview --json` (greenfield unless the owner explicitly opted into brownfield).
-2. Dispatch the 3-persona pass in parallel (`architect`, `explore` + `librarian`, `ultrabrain`, zero `model` overrides, advisory-only).
+2. Dispatch the 3-persona pass in parallel (`architect`, `explore` + `librarian`, `deep`, zero `model` overrides, advisory-only).
 3. Tag facts (`from-code`, `from-research`) and defaults (bcrypt cost 12, 5/min-per-IP login limit, session rotation on privilege change), score with `seed.mjs auth-hardening --score --input - --json`, and ask 3 focused owner questions (`Q1`-`Q3`) covering public rate-limit response shape, lockout policy, and whether MFA stays `out-of-scope`.
 4. Save answers via `--save`, confirm `ready: true`, and lock `.omo/drafts/auth-hardening.seed.yaml` with `--seal`.
 5. Present the approval brief, pin it with `--brief`, record approval with `--decide`, scaffold `.omo/plans/auth-hardening.md` via `scaffold-plan.mjs auth-hardening --unclear`, fold `plan-consultant` findings, pass all three validators, and drive `plan-reviewer` to `OKAY`.

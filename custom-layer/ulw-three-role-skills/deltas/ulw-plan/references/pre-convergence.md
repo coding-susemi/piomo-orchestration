@@ -29,9 +29,9 @@ Use these exact routing selectors and keep every call free of any `model` overri
 | --- | --- | --- |
 | Architect | `category:"architect"` | Structural root causes, module boundaries, coupling, blast radius, and minimal migration paths |
 | Ontologist-Product | `subagent_type:"explore"` + `subagent_type:"librarian"` | Essence vs symptom, hidden prerequisites, repo conventions (`explore`), and external docs or contracts (`librarian`) |
-| Contrarian | `category:"ultrabrain"` | Invert key assumptions, test whether the problem statement is right, weigh doing nothing or a simpler path, and flag incidental complexity without shrinking requested scope |
+| Contrarian | `category:"deep"` | Invert key assumptions, test whether the problem statement is right, weigh doing nothing or a simpler path, and flag incidental complexity without shrinking requested scope |
 
-If `architect` or `ultrabrain` is not listed in the active session's available categories, skip that unavailable lane quietly instead of forcing a different category or overriding a model.
+If `architect` or `deep` is not listed in the active session's available categories, skip that unavailable lane quietly instead of forcing a different category or overriding a model.
 
 ### Advisory-Only Prompt Contract
 
